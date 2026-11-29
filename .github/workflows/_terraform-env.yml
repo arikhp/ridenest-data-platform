@@ -1,5 +1,5 @@
 # Reusable: plan (and optionally apply) every Terraform root of ONE environment, in dependency order:
-#   envs/<env> (Azure)  ->  envs/<env>/snowflake  ->  envs/<env>/pipelines  [-> account/snowflake for prod]
+#   envs/<env> (Azure)  ->  envs/<env>/snowflake  ->  envs/<env>/pipelines  ->  envs/<env>/dashboard  [-> account/snowflake for prod]
 # Auth: Azure via GitHub OIDC -> user-assigned managed identity (no Azure secrets stored);
 #       Snowflake via key-pair of TERRAFORM_SVC.
 # All IDs are GitHub *secrets* so they are masked in the (public) logs.
@@ -42,6 +42,7 @@ jobs:
       TF_VAR_snowflake_sp_object_id: ${{ secrets.SNOWFLAKE_SP_OBJECT_ID }}
       TF_VAR_snowflake_queue_sp_object_id: ${{ secrets.SNOWFLAKE_QUEUE_SP_OBJECT_ID }} # Snowpipe notification app; empty = no pipes yet
       TF_VAR_alert_email: ${{ secrets.ALERT_EMAIL }} # optional, prod ingestion alerts
+      TF_VAR_dashboard_apps: ${{ vars.DASHBOARD_APPS }} # Entra app per env, from infra/bootstrap (output dashboard_apps)
       # snowflake provider
       SNOWFLAKE_ORGANIZATION_NAME: ${{ secrets.SNOWFLAKE_ORGANIZATION_NAME }}
       SNOWFLAKE_ACCOUNT_NAME: ${{ secrets.SNOWFLAKE_ACCOUNT_NAME }}
@@ -62,6 +63,9 @@ jobs:
           set -euo pipefail
           mkdir -p "$TF_PLUGIN_CACHE_DIR"
           ROOTS=("infra/envs/${{ inputs.env }}" "infra/envs/${{ inputs.env }}/snowflake" "infra/envs/${{ inputs.env }}/pipelines")
+          # Dashboard rollout gate: only envs listed in the repo variable DASHBOARD_ENVS (e.g. "dev" until the
+          # layout is approved on dev, then "dev,preprod,prod").
+          if [[ ",${{ vars.DASHBOARD_ENVS }}," == *",${{ inputs.env }},"* ]]; then ROOTS+=("infra/envs/${{ inputs.env }}/dashboard"); fi
           if [ "${{ inputs.env }}" = "prod" ]; then ROOTS+=("infra/account/snowflake"); fi
           echo "## Terraform ${{ inputs.mode }} — ${{ inputs.env }}" >> "$GITHUB_STEP_SUMMARY"
           : > "$RUNNER_TEMP/plan-summary.md"
