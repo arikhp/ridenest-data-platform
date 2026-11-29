@@ -43,6 +43,11 @@ generator ─► Azure SQL billing.* ─┐
 ```
 - **Daily** replaces that day's partition (DELETE by `_SOURCE_FILE`, then `COPY … FORCE`), so re-runs never double-load.
 - **Backfill** clears `raw/billing_payments/`, exports the whole payments table once, then TRUNCATE + COPY of every source.
+- **Full history reload** through CI: *Actions → history-reload* (env; dev → preprod → prod, prod needs approval)
+  regenerates every day, runs `PL_BACKFILL` and `dbt build`. Use it after a generator change that alters history.
+- **Geography:** the 15 zones sit at their real neighbourhood centres (`ZONE_CENTRES` in the generator; coastal and
+  riverside zones >= 1 km inland), trip GPS points scatter +-0.6 km around them, and the mock API's vehicles roam
+  <= ~1 km from their home zone.
 
 | Env | Data | Volume |
 |---|---|---|
@@ -145,7 +150,7 @@ Repo: https://github.com/arikhp/ridenest-data-platform — `main` is protected (
 | Merge to `main` (dbt changes) | `dbt build` **dev** → **preprod** → **prod** after manual approval |
 | Pull request (functions workflow) | `ruff`, `pytest` (mock API + ingestion), fleet-roster export |
 | Merge to `main` (functions/generator changes) | deploy both Function Apps + smoke test (mock API → backfill one window → file in bronze → Snowpipe rows) **dev** → **preprod** → **prod** after approval |
-| Manual | `api-backfill.yml` (re-pull a range, any env), `streaming-health.yml` (hourly on prod) |
+| Manual | `api-backfill.yml` (re-pull a range, any env), `history-reload.yml` (regenerate all batch history of one env), `streaming-health.yml` (hourly on prod) |
 
 dbt jobs read the env's dbt key from **that env's** Key Vault via OIDC, so no Snowflake dbt key is stored in GitHub
 and a dev run cannot read the prod key. Each run keeps `manifest.json` / `run_results.json` as artifacts (30 days).
