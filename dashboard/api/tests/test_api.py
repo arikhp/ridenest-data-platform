@@ -1,0 +1,81 @@
+from datetime import date
+
+from app import queries as q
+
+
+def calls_for(db, sql):
+    return [p for s, p in db.calls if s == sql]
+
+
+def test_health_reports_freshness_without_business_data(client):
+    r = client.get("/api/health")
+    assert r.status_code == 200
+    body = r.json()
+    assert body["status"] == "ok" and body["snowflake"] == "ok"
+    assert {s["source"] for s in body["sources"]} == {"trips", "weather"}
+    assert "trips" not in str({k: v for k, v in body.items() if k != "sources"})
+
+
+def test_health_is_503_when_snowflake_fails(client, db):
+    db.fail = True
+    r = client.get("/api/health")
+    assert r.status_code == 503 and r.json()["snowflake"] == "error"
+
+
+def test_default_period_is_30_days_ending_on_newest_data(client, db):
+    r = client.get("/api/daily")
+    assert r.status_code == 200
+    assert r.json()["period"] == {"city": "ALL", "start": "2026-10-30", "end": "2026-11-28"}
+    (params,) = calls_for(db, q.KPI_DAILY)
+    assert params == {"city": "ALL", "start": date(2026, 10, 30), "end": date(2026, 11, 28)}
+
+
+def test_end_is_clamped_to_newest_data(client):
+    r = client.get("/api/daily?start=2026-11-01&end=2027-03-01")
+    assert r.json()["period"]["end"] == "2026-11-28"
+
+
+def test_city_is_validated_and_never_interpolated(client, db):
+    assert client.get("/api/daily?city=TLV'%20or%201=1--").status_code == 422
+    assert client.get("/api/daily?city=BER").status_code == 200
+    assert calls_for(db, q.KPI_DAILY)[-1]["city"] == "BER"
+    assert "%(city)s" in q.KPI_DAILY  # bound by the driver, not formatted into the SQL
+
+
+def test_bad_ranges_are_rejected(client):
+    assert client.get("/api/daily?start=2026-11-20&end=2026-11-10").status_code == 422
+    assert client.get("/api/daily?start=2024-01-01&end=2026-11-28").status_code == 422
+
+
+def test_summary_compares_with_the_previous_period_of_equal_length(client, db):
+    r = client.get("/api/summary?start=2026-11-19&end=2026-11-28")
+    body = r.json()
+    assert body["previous"] == {"start": "2026-11-09", "end": "2026-11-18"}
+    assert body["current"]["trips"] == 1000 and body["current"]["trips_per_deployable_vehicle"] == 3.2
+    assert [p["start"] for p in calls_for(db, q.KPI_TOTALS)] == [date(2026, 11, 19), date(2026, 11, 9)]
+
+
+def test_results_are_cached(client, db):
+    client.get("/api/daily")
+    client.get("/api/daily")
+    assert len(calls_for(db, q.KPI_DAILY)) == 1
+
+
+def test_top_zones_limit_is_bounded(client):
+    assert client.get("/api/zones/top?limit=100").status_code == 422
+    assert client.get("/api/zones/top?limit=5").status_code == 200
+
+
+def test_me_reads_the_signed_in_user_header(client):
+    r = client.get("/api/me", headers={"X-MS-CLIENT-PRINCIPAL-NAME": "ceo@ridenest.example"})
+    assert r.json()["name"] == "ceo@ridenest.example"
+
+
+def test_internal_errors_do_not_leak_details(client, db):
+    from fastapi.testclient import TestClient
+
+    from app import main
+
+    db.fail = True
+    r = TestClient(main.app, raise_server_exceptions=False).get("/api/daily")
+    assert r.status_code == 500 and r.json() == {"detail": "internal error"}

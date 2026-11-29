@@ -1,0 +1,142 @@
+# Reusable: deploy the dashboard image to ONE environment, smoke-test it, roll back on failure.
+#   1. wait for the Container App (created by infra.yml) 2. point it at the new image on port 8000
+#   3. smoke: /api/health 200 + Snowflake reachable + data fresh, sign-in enforced on everything else
+#   4. any failure -> back to the previous image
+name: dashboard-env
+
+on:
+  workflow_call:
+    inputs:
+      env:
+        type: string
+        required: true # dev | preprod | prod
+      environment:
+        type: string
+        required: true # GitHub Environment (prod = approval gate)
+      image:
+        type: string
+        required: true
+
+permissions:
+  id-token: write
+  contents: read
+
+jobs:
+  deploy:
+    name: deploy ${{ inputs.env }}
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment }}
+    timeout-minutes: 30
+    env:
+      ENV: ${{ inputs.env }}
+      RG: rg-ridenest-ilc
+      IMAGE: ${{ inputs.image }}
+    steps:
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Resolve names
+        shell: bash
+        run: |
+          set -euo pipefail
+          az config set extension.use_dynamic_install=yes_without_prompt --only-show-errors >/dev/null
+          SFX=$(printf "%s" "${{ secrets.AZURE_SUBSCRIPTION_ID }}" | sha1sum | cut -c1-6)
+          echo "APP=ca-ridenest-dash-$ENV-$SFX" >> "$GITHUB_ENV"
+
+      - name: Image is publicly pullable
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Container Apps pulls without credentials, so the GHCR package must be public. New packages start private:
+          # the owner flips it once (Package settings -> Change visibility -> Public). Stop before touching the app.
+          REPO="${IMAGE#ghcr.io/}"; REPO="${REPO%%:*}"; TAG="${IMAGE##*:}"
+          TOKEN=$(curl -s "https://ghcr.io/token?scope=repository:$REPO:pull" | python3 -c "import json,sys; print(json.load(sys.stdin).get('token',''))")
+          CODE=$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $TOKEN" \
+                 -H "Accept: application/vnd.oci.image.index.v1+json, application/vnd.docker.distribution.manifest.v2+json" \
+                 "https://ghcr.io/v2/$REPO/manifests/$TAG")
+          if [ "$CODE" != 200 ]; then
+            echo "::error::$IMAGE is not publicly pullable (HTTP $CODE). Make the package public once: https://github.com/users/${{ github.repository_owner }}/packages/container/ridenest-dashboard/settings -> Change visibility -> Public, then re-run this job."
+            exit 1
+          fi
+
+      - name: Wait for the Container App (created by infra.yml)
+        shell: bash
+        run: |
+          set -euo pipefail
+          for i in $(seq 1 30); do
+            STATE=$(az containerapp show -g "$RG" -n "$APP" --query properties.provisioningState -o tsv 2>/dev/null || true)
+            [ "$STATE" = Succeeded ] && break
+            [ "$i" = 30 ] && { echo "::error::$APP not ready (state: ${STATE:-missing}) - has infra.yml applied the dashboard root for $ENV (DASHBOARD_ENVS)?"; exit 1; }
+            echo "waiting for $APP ($i/30, state: ${STATE:-missing})"; sleep 30
+          done
+          PREV=$(az containerapp show -g "$RG" -n "$APP" --query "properties.template.containers[0].image" -o tsv)
+          HOST=$(az containerapp show -g "$RG" -n "$APP" --query properties.configuration.ingress.fqdn -o tsv)
+          { echo "PREV_IMAGE=$PREV"; echo "HOST=$HOST"; } >> "$GITHUB_ENV"
+          echo "- previous image: \`$PREV\`" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Deploy ${{ inputs.image }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          az containerapp update -g "$RG" -n "$APP" --image "$IMAGE" -o none
+          az containerapp ingress update -g "$RG" -n "$APP" --target-port 8000 -o none
+          for i in $(seq 1 30); do
+            R=$(az containerapp show -g "$RG" -n "$APP" --query "{rev:properties.latestRevisionName,ready:properties.latestReadyRevisionName,state:properties.runningStatus}" -o tsv)
+            read -r REV READY _ <<< "$R"
+            [ -n "$REV" ] && [ "$REV" = "$READY" ] && break
+            [ "$i" = 30 ] && { echo "::error::revision $REV did not become ready"; exit 1; }
+            sleep 10
+          done
+          echo "- deployed revision \`$REV\` → https://$HOST" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: "Smoke: health, Snowflake, freshness"
+        shell: bash
+        run: |
+          set -euo pipefail
+          for i in $(seq 1 20); do  # scale-from-zero cold start
+            CODE=$(curl -s -o "$RUNNER_TEMP/health.json" -w '%{http_code}' "https://$HOST/api/health" || true)
+            [ "$CODE" = 200 ] && break
+            [ "$i" = 20 ] && { cat "$RUNNER_TEMP/health.json" || true; echo "::error::/api/health returned $CODE"; exit 1; }
+            sleep 10
+          done
+          python3 - "$RUNNER_TEMP/health.json" <<'PY'
+          import json, os, sys
+          h = json.load(open(sys.argv[1]))
+          env = os.environ["ENV"]
+          print(json.dumps(h, indent=2))
+          assert h["snowflake"] == "ok", "Snowflake not reachable"
+          batch = [s for s in h["sources"] if s["kind"] == "batch"]
+          assert batch and batch[0]["latest_data_at_utc"], "no batch data"
+          bad = [s["source"] for s in batch if s["status"] != "ok"]
+          if bad:
+              msg = f"batch data past its SLA: {bad}"
+              if env == "dev":  # dev has no nightly schedule
+                  print(f"::warning::{msg}")
+              else:
+                  raise SystemExit(f"::error::{msg}")
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as f:
+              f.write("- health: ok, Snowflake ok; " + ", ".join(f"{s['source']} {s['status']}" for s in h["sources"]) + "\n")
+          PY
+
+      - name: "Smoke: sign-in is enforced"
+        shell: bash
+        run: |
+          set -euo pipefail
+          for path in / /api/summary /api/live; do
+            CODE=$(curl -s -o /dev/null -w '%{http_code}' "https://$HOST$path")
+            case "$CODE" in 302|401) echo "$path -> $CODE (sign-in required)";;
+              *) echo "::error::$path answered $CODE without sign-in"; exit 1;; esac
+          done
+          echo "- sign-in enforced on /, /api/summary, /api/live" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Roll back on failure
+        if: failure() && env.PREV_IMAGE != ''
+        shell: bash
+        run: |
+          echo "::warning::rolling $APP back to $PREV_IMAGE"
+          az containerapp update -g "$RG" -n "$APP" --image "$PREV_IMAGE" -o none
+          case "$PREV_IMAGE" in *quickstart*) az containerapp ingress update -g "$RG" -n "$APP" --target-port 80 -o none;; esac
+          echo "- **rolled back** to \`$PREV_IMAGE\`" >> "$GITHUB_STEP_SUMMARY"

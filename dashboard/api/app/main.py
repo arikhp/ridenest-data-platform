@@ -1,0 +1,190 @@
+"""RideNest executive dashboard API (FastAPI). Serves the React build too, so one container is the whole app.
+
+Auth: Container Apps built-in Entra sign-in sits in front of the container and only lets assigned users through;
+it passes the user as X-MS-CLIENT-PRINCIPAL-NAME. /api/health is the only path open without sign-in (CI smoke
+tests) and returns no business data.
+"""
+
+import logging
+from datetime import date, timedelta
+from typing import Annotated, Any
+
+from fastapi import Depends, FastAPI, HTTPException, Query, Request
+from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
+
+from . import queries as q
+from .cache import TTLCache
+from .db import QueryRunner, Snowflake
+from .freshness import evaluate, overall
+from .settings import settings
+
+log = logging.getLogger("dashboard")
+CITIES = ("ALL", "TLV", "BER", "LIS")
+MAX_RANGE_DAYS = 400
+
+app = FastAPI(title="RideNest executive dashboard", docs_url=None, redoc_url=None, openapi_url=None)
+cache = TTLCache()
+_db: QueryRunner | None = None
+
+
+def get_db() -> QueryRunner:
+    global _db
+    if _db is None:
+        _db = Snowflake(settings)
+    return _db
+
+
+Db = Annotated[QueryRunner, Depends(get_db)]
+
+
+def run(db: QueryRunner, sql: str, ttl: float | None = None, **params: Any) -> list[dict[str, Any]]:
+    key = (sql, tuple(sorted((k, str(v)) for k, v in params.items())))
+    return cache.get_or_set(key, settings.cache_ttl_s if ttl is None else ttl, lambda: db.query(sql, params))
+
+
+def data_range(db: QueryRunner) -> tuple[date, date]:
+    r = run(db, q.DATA_RANGE)[0]
+    if not r.get("last_day"):
+        raise HTTPException(503, "no data loaded yet")
+    return date.fromisoformat(r["first_day"]), date.fromisoformat(r["last_day"])
+
+
+class Period:
+    """?city=&start=&end= (dates). Default: the 30 days ending on the newest day with data."""
+
+    def __init__(
+        self,
+        db: Db,
+        city: Annotated[str, Query(pattern="^(ALL|TLV|BER|LIS)$")] = "ALL",
+        start: date | None = None,
+        end: date | None = None,
+    ):
+        first, last = data_range(db)
+        self.end = min(end or last, last)
+        self.start = start or (self.end - timedelta(days=29))
+        if self.start > self.end:
+            raise HTTPException(422, "start must not be after end")
+        if (self.end - self.start).days > MAX_RANGE_DAYS:
+            raise HTTPException(422, f"range is limited to {MAX_RANGE_DAYS} days")
+        self.city = city
+        self.first_day, self.last_day = first, last
+
+    @property
+    def previous(self) -> tuple[date, date]:
+        span = (self.end - self.start).days + 1
+        return self.start - timedelta(days=span), self.start - timedelta(days=1)
+
+    def params(self) -> dict[str, Any]:
+        return {"city": self.city, "start": self.start, "end": self.end}
+
+    def meta(self) -> dict[str, Any]:
+        return {"city": self.city, "start": self.start.isoformat(), "end": self.end.isoformat()}
+
+
+P = Annotated[Period, Depends()]
+
+
+@app.exception_handler(Exception)
+async def unhandled(_: Request, exc: Exception):
+    log.exception("request failed: %s", exc)
+    return JSONResponse({"detail": "internal error"}, status_code=500)
+
+
+@app.get("/api/health")
+def health(db: Db):
+    try:
+        fresh = evaluate(run(db, q.FRESHNESS, ttl=settings.live_cache_ttl_s))
+    except Exception as exc:  # health must answer even when Snowflake doesn't
+        log.warning("health: snowflake unavailable: %s", exc)
+        return JSONResponse({"status": "degraded", "env": settings.env, "snowflake": "error"}, status_code=503)
+    return {
+        "status": "ok",
+        "env": settings.env,
+        "snowflake": "ok",
+        "freshness": overall(fresh),
+        "sources": [
+            {k: f[k] for k in ("source", "kind", "latest_data_at_utc", "age_minutes", "status")} for f in fresh
+        ],
+    }
+
+
+@app.get("/api/me")
+def me(request: Request):
+    return {"name": request.headers.get("x-ms-client-principal-name"), "env": settings.env}
+
+
+@app.get("/api/freshness")
+def freshness(db: Db):
+    fresh = evaluate(run(db, q.FRESHNESS, ttl=settings.live_cache_ttl_s))
+    first, last = data_range(db)
+    return {"overall": overall(fresh), "sources": fresh, "first_day": first.isoformat(), "last_day": last.isoformat()}
+
+
+@app.get("/api/summary")
+def summary(db: Db, p: P):
+    cur = {**run(db, q.KPI_TOTALS, **p.params())[0], **run(db, q.FLEET_TOTALS, **p.params())[0]}
+    ps, pe = p.previous
+    prev_params = {"city": p.city, "start": ps, "end": pe}
+    prev = {**run(db, q.KPI_TOTALS, **prev_params)[0], **run(db, q.FLEET_TOTALS, **prev_params)[0]}
+    return {
+        "period": p.meta(),
+        "previous": {"start": ps.isoformat(), "end": pe.isoformat()},
+        "current": cur,
+        "prior": prev,
+    }
+
+
+@app.get("/api/daily")
+def daily(db: Db, p: P):
+    return {"period": p.meta(), "rows": run(db, q.KPI_DAILY, **p.params())}
+
+
+@app.get("/api/revenue/by-city")
+def revenue_by_city(db: Db, p: P):
+    return {"period": p.meta(), "rows": run(db, q.REVENUE_BY_CITY, start=p.start, end=p.end)}
+
+
+@app.get("/api/revenue/monthly")
+def revenue_monthly(db: Db, p: P):
+    return {"period": p.meta(), "rows": run(db, q.REVENUE_MONTHLY, city=p.city, end=p.end)}
+
+
+@app.get("/api/zones/top")
+def top_zones(db: Db, p: P, limit: Annotated[int, Query(ge=1, le=25)] = 10):
+    return {"period": p.meta(), "rows": run(db, q.TOP_ZONES, limit=limit, **p.params())}
+
+
+@app.get("/api/fleet")
+def fleet(db: Db, p: P):
+    return {"period": p.meta(), "rows": run(db, q.FLEET_DAILY, **p.params())}
+
+
+@app.get("/api/maintenance")
+def maintenance(db: Db, p: P):
+    return {"period": p.meta(), "rows": run(db, q.MAINTENANCE_BY_ISSUE, **p.params())}
+
+
+@app.get("/api/retention")
+def retention(db: Db, p: P):
+    return {"period": p.meta(), "rows": run(db, q.RETENTION, city=p.city, end=p.end)}
+
+
+@app.get("/api/live")
+def live(db: Db):
+    ttl = settings.live_cache_ttl_s
+    return {"fleet": run(db, q.FLEET_LIVE, ttl=ttl), "weather": run(db, q.WEATHER_LIVE, ttl=ttl)}
+
+
+# ---- React build (dashboard/web/dist), with SPA fallback ----
+if (settings.static_dir / "index.html").exists():
+    app.mount("/assets", StaticFiles(directory=settings.static_dir / "assets"), name="assets")
+
+    @app.get("/{path:path}", include_in_schema=False)
+    def spa(path: str):
+        if path.startswith("api/"):
+            raise HTTPException(404)
+        f = settings.static_dir / path
+        if path and f.is_file() and settings.static_dir in f.resolve().parents:
+            return FileResponse(f)
+        return FileResponse(settings.static_dir / "index.html", headers={"Cache-Control": "no-cache"})
