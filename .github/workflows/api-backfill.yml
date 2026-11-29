@@ -65,7 +65,7 @@ jobs:
           if [ -n "$TO" ]; then END=$(date -u -d "$TO" +%s); else END=$(date -u +%s); fi
           [ "$END" -gt "$START" ] || { echo "::error::to must be after from"; exit 1; }
           [ $(( END - START )) -le $(( 7 * 86400 )) ] || { echo "::error::max 7 days per run"; exit 1; }
-          SRC_JSON=$(python3 -c "import json,sys; print(json.dumps([s.strip() for s in sys.argv[1].split(',') if s.strip()]))" "$SOURCES")
+          SRC=$(printf "%s" "$SOURCES" | tr -d ' ')
           echo "### API backfill — $ENV — $(date -u -d "@$START" +%FT%TZ) → $(date -u -d "@$END" +%FT%TZ)" >> "$GITHUB_STEP_SUMMARY"
           echo "| chunk | result |" >> "$GITHUB_STEP_SUMMARY"; echo "|---|---|" >> "$GITHUB_STEP_SUMMARY"
           T=$START
@@ -73,8 +73,9 @@ jobs:
             N=$(( T + 21600 )); [ "$N" -gt "$END" ] && N=$END
             F=$(date -u -d "@$T" +%FT%TZ); U=$(date -u -d "@$N" +%FT%TZ)
             for i in 1 2 3 4 5; do
-              CODE=$(curl -s -o "$RUNNER_TEMP/out.json" -w '%{http_code}' --max-time 230 -X POST "https://$HOST/api/backfill?code=$FKEY" \
-                     -H 'Content-Type: application/json' -d "{\"from\":\"$F\",\"to\":\"$U\",\"sources\":$SRC_JSON}") || CODE=000
+              CODE=$(curl -s -o "$RUNNER_TEMP/out.json" -w '%{http_code}' --max-time 230 -G "https://$HOST/api/backfill" \
+                     --data-urlencode "code=$FKEY" --data-urlencode "from=$F" --data-urlencode "to=$U" \
+                     --data-urlencode "sources=$SRC") || CODE=000
               [ "$CODE" = 200 ] && break; echo "$F: HTTP $CODE, retry $i"; sleep 20
             done
             [ "$CODE" = 200 ] || { cat "$RUNNER_TEMP/out.json" || true; echo "::error::chunk $F failed"; exit 1; }

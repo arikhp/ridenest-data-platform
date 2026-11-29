@@ -1,6 +1,6 @@
 # ---------------- External API ingestion (every 10 min) ----------------
 #   func-ridenest-mockapi-<env>  "ScootTrack" mock IoT vendor API (HTTP, API key)        - stands in for an external SaaS
-#   func-ridenest-ingest-<env>   timer every 10 min + POST /backfill: pulls ScootTrack + Open-Meteo weather
+#   func-ridenest-ingest-<env>   timer every 10 min + GET /api/backfill: pulls ScootTrack + Open-Meteo weather
 #                                and writes NDJSON to bronze/raw/api_<source>/yyyy/MM/dd/HH/
 #   Event Grid (BlobCreated on bronze/raw/api_*) -> storage queue -> Snowflake notification integration -> Snowpipe
 # Why Functions, not ADF: an ADF copy bills >= 1 min x 4 DIU per run (~$70/month/env at 144 runs/day);
@@ -14,8 +14,11 @@ locals {
   kv_ref_mockapi_key = "@Microsoft.KeyVault(VaultName=${azurerm_key_vault.this.name};SecretName=${azurerm_key_vault_secret.mockapi_key.name})"
 }
 
-# Host storage for both apps (deployment packages, timer leases, cursors). Function host storage must not be an
-# HNS (Data Lake) account, so this is a small separate account. Entra-only, like the lake.
+# Host storage for both apps (deployment packages, timer leases, function keys, cursors). Function host storage
+# must not be an HNS (Data Lake) account, so this is a small separate account. It holds no data, and it allows
+# shared keys: azurerm always injects a key-based AzureWebJobsStorage into Flex apps
+# (hashicorp/terraform-provider-azurerm#29149), so identity-only host storage fails with 403 AuthenticationFailed.
+# The lake itself stays Entra-only.
 resource "azurerm_storage_account" "functions" {
   name                            = "strnfn${var.env}${var.suffix}"
   resource_group_name             = data.azurerm_resource_group.rg.name
@@ -25,7 +28,7 @@ resource "azurerm_storage_account" "functions" {
   account_kind                    = "StorageV2"
   min_tls_version                 = "TLS1_2"
   allow_nested_items_to_be_public = false
-  shared_access_key_enabled       = false
+  shared_access_key_enabled       = true # see above
   tags                            = merge(local.tags, { domain = "ingestion" })
 }
 
@@ -71,8 +74,7 @@ resource "azurerm_service_plan" "fn" {
 # The two apps share everything but their settings; separate resources so ingest can read mockapi's hostname.
 locals {
   fn_common_settings = {
-    AzureWebJobsStorage__accountName = azurerm_storage_account.functions.name
-    MOCK_API_KEY                     = local.kv_ref_mockapi_key
+    MOCK_API_KEY = local.kv_ref_mockapi_key
   }
 }
 
@@ -83,7 +85,8 @@ resource "azurerm_function_app_flex_consumption" "mockapi" {
   service_plan_id             = azurerm_service_plan.fn["mockapi"].id
   storage_container_type      = "blobContainer"
   storage_container_endpoint  = "${azurerm_storage_account.functions.primary_blob_endpoint}${azurerm_storage_container.functions["deploy-mockapi"].name}"
-  storage_authentication_type = "SystemAssignedIdentity"
+  storage_authentication_type = "StorageAccountConnectionString"
+  storage_access_key          = azurerm_storage_account.functions.primary_access_key
   runtime_name                = "python"
   runtime_version             = "3.12"
   instance_memory_in_mb       = 2048
@@ -119,7 +122,8 @@ resource "azurerm_function_app_flex_consumption" "ingest" {
   service_plan_id             = azurerm_service_plan.fn["ingest"].id
   storage_container_type      = "blobContainer"
   storage_container_endpoint  = "${azurerm_storage_account.functions.primary_blob_endpoint}${azurerm_storage_container.functions["deploy-ingest"].name}"
-  storage_authentication_type = "SystemAssignedIdentity"
+  storage_authentication_type = "StorageAccountConnectionString"
+  storage_access_key          = azurerm_storage_account.functions.primary_access_key
   runtime_name                = "python"
   runtime_version             = "3.12"
   instance_memory_in_mb       = 2048
@@ -141,7 +145,7 @@ resource "azurerm_function_app_flex_consumption" "ingest" {
     MOCK_API_BASE_URL = "https://${azurerm_function_app_flex_consumption.mockapi.default_hostname}"
     LAKE_BLOB_URL     = azurerm_storage_account.lake.primary_blob_endpoint
     STATE_BLOB_URL    = azurerm_storage_account.functions.primary_blob_endpoint
-    # dev: no schedule, data only through POST /api/backfill (api-backfill.yml)
+    # dev: no schedule, data only through GET /api/backfill (api-backfill.yml)
     "AzureWebJobs.ingest_timer.Disabled" = var.ingest_schedule_enabled ? "false" : "true"
   })
 
@@ -206,15 +210,18 @@ resource "azurerm_eventgrid_system_topic" "lake" {
   }
 }
 
-# Event Grid delivers with its own identity (the lake has no shared keys).
+# Event Grid delivers with its own identity (the lake has no shared keys). The role must be on the storage
+# ACCOUNT: Event Grid's delivery validation rejects a queue-scoped assignment with "Managed Identity Authorization
+# Error" however long it has existed (verified on dev 2026-11-29: queue scope fails, account scope succeeds).
+# The identity can only send messages (no read/delete), and the lake has just this one queue.
 resource "azurerm_role_assignment" "eventgrid_queue_sender" {
-  scope                = "${azurerm_storage_account.lake.id}/queueServices/default/queues/${azurerm_storage_queue.snowpipe.name}"
+  scope                = azurerm_storage_account.lake.id
   role_definition_name = "Storage Queue Data Message Sender"
   principal_id         = azurerm_eventgrid_system_topic.lake.identity[0].principal_id
 }
 
 # Event Grid validates delivery access when the subscription is created; a fresh role assignment takes a
-# minute or two to take effect, so wait for it (first apply failed with "Managed Identity Authorization Error").
+# minute or two to take effect, so wait for it.
 resource "time_sleep" "eventgrid_queue_role" {
   create_duration = "120s"
   triggers        = { role = azurerm_role_assignment.eventgrid_queue_sender.id }

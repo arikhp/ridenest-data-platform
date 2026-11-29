@@ -1,5 +1,5 @@
 # Reusable: deploy BOTH API-ingestion Function Apps of ONE environment, then smoke-test the whole path:
-#   mock vendor API healthy + key works -> POST /backfill for the last closed window -> file in bronze/raw/api_*
+#   mock vendor API healthy + key works -> GET /api/backfill for the last closed window -> file in bronze/raw/api_*
 #   -> (if the env's Snowpipes exist) the rows land in BRONZE.RAW_API_* within a few minutes.
 # Auth: Azure via GitHub OIDC (the env's deploy identity); Snowflake via the LOADER key from the env's Key Vault.
 name: functions-env
@@ -121,8 +121,8 @@ jobs:
           END=$(date -u -d '-2 min' +%s); END=$(( END - END % 600 )); START=$(( END - 600 ))
           FROM=$(date -u -d "@$START" +%FT%TZ); TO=$(date -u -d "@$END" +%FT%TZ)
           for _ in $(seq 1 10); do
-            CODE=$(curl -s -o "$RUNNER_TEMP/bf.json" -w '%{http_code}' -X POST "https://$HOST/api/backfill?code=$FKEY" \
-                   -H 'Content-Type: application/json' -d "{\"from\":\"$FROM\",\"to\":\"$TO\"}")
+            CODE=$(curl -s -o "$RUNNER_TEMP/bf.json" -w '%{http_code}' -G "https://$HOST/api/backfill" \
+                   --data-urlencode "code=$FKEY" --data-urlencode "from=$FROM" --data-urlencode "to=$TO")
             [ "$CODE" = 200 ] && break; echo "backfill -> $CODE, retrying"; sleep 15
           done
           cat "$RUNNER_TEMP/bf.json"; echo

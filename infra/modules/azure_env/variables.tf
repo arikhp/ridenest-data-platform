@@ -45,7 +45,7 @@ variable "sql_max_size_gb" {
 variable "ingest_schedule_enabled" {
   type        = bool
   default     = true
-  description = "Run the 10-minute API pull timer. Off in dev: data arrives there only through POST /backfill."
+  description = "Run the 10-minute API pull timer. Off in dev: data arrives there only through GET /api/backfill."
 }
 variable "mockapi_429_rate" {
   type        = number
