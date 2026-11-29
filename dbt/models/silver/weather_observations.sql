@@ -20,30 +20,7 @@ with src as (
 ),
 
 typed as (
-    select
-        r:city::varchar(3)                                     as city_code,
-        try_to_timestamp_ntz(r:observed_at::varchar)           as observed_at_utc,
-        r:mode::varchar                                        as source_mode,
-        r:interval_s::number                                   as interval_s,
-        r:temperature_2m::number(5, 1)                         as temperature_c,
-        r:precipitation::number(6, 2)                          as precipitation_mm,
-        r:wind_speed_10m::number(5, 1)                         as wind_kmh,
-        r:weather_code::number                                 as weather_code,
-        case
-            when r:weather_code::number = 0                then 'clear'
-            when r:weather_code::number between 1 and 3    then 'cloudy'
-            when r:weather_code::number in (45, 48)        then 'fog'
-            when r:weather_code::number between 51 and 67
-              or r:weather_code::number between 80 and 82  then 'rain'
-            when r:weather_code::number between 71 and 77
-              or r:weather_code::number in (85, 86)        then 'snow'
-            when r:weather_code::number >= 95              then 'storm'
-            else 'other'
-        end                                                    as weather_group,
-        try_to_timestamp_ntz(r:fetched_at::varchar)            as fetched_at_utc,
-        _source_file                                           as bronze_source_file,
-        _loaded_at                                             as bronze_loaded_at
-    from src
+    {{ typed_weather('src') }}
 )
 
 select *

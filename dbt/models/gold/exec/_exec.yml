@@ -1,0 +1,137 @@
+version: 2
+
+# Executive dashboard API contract (dashboard/api reads only these). Contracts are enforced so a change here
+# fails dbt CI instead of breaking the dashboard. *_live views read BRONZE directly (minutes-old data).
+anchors:
+  - &num { data_type: number }
+  - &eur { data_type: "number(18, 2)" }
+  - &rate { data_type: "number(9, 4)" }
+  - &city { name: city_code, data_type: varchar, constraints: [{ type: not_null }], description: "City code (TLV, BER, LIS) or ALL for the whole company." }
+
+models:
+  - name: exec_kpi_daily
+    description: Daily demand and revenue KPIs per city plus an ALL company row (distinct counts are exact for ALL).
+    config: { contract: { enforced: true }, meta: { domain: exec } }
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments: { combination_of_columns: ["date_day", "city_code"] }
+    columns:
+      - { name: date_day, data_type: date, constraints: [{ type: not_null }], description: Trip date in the city's local time. }
+      - *city
+      - { name: trips, <<: *num, description: Valid trips started that day. }
+      - { name: active_riders, <<: *num, description: Distinct riders with a valid trip that day. }
+      - { name: vehicles_used, <<: *num, description: Distinct vehicles with a valid trip that day. }
+      - { name: gross_fare_eur, <<: *eur, description: "Sum of trip fares after promo discounts, before payment outcome." }
+      - { name: collected_eur, <<: *eur, description: Money actually received (succeeded payments). }
+      - { name: refunded_eur, <<: *eur, description: Amount charged and then refunded. }
+      - { name: failed_eur, <<: *eur, description: Amount of failed payments. }
+      - { name: collection_rate, <<: *rate, description: collected_eur / gross_fare_eur (0-1). }
+      - { name: avg_fare_eur, <<: *eur, description: Average fare per trip. }
+      - { name: avg_duration_min, data_type: "number(9, 1)", description: Average trip duration in minutes. }
+      - { name: promo_trips, <<: *num, description: Trips that used a promo code. }
+
+  - name: exec_revenue_monthly
+    description: Monthly revenue per city plus ALL. active_riders = distinct riders in the month.
+    config: { contract: { enforced: true }, meta: { domain: exec } }
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments: { combination_of_columns: ["month_start", "city_code"] }
+    columns:
+      - { name: month_start, data_type: date, constraints: [{ type: not_null }], description: First day of the month. }
+      - *city
+      - { name: trips, <<: *num, description: Valid trips in the month. }
+      - { name: active_riders, <<: *num, description: Distinct riders with a valid trip in the month. }
+      - { name: gross_fare_eur, <<: *eur, description: Sum of trip fares. }
+      - { name: collected_eur, <<: *eur, description: Money actually received. }
+      - { name: collection_rate, <<: *rate, description: collected_eur / gross_fare_eur (0-1). }
+      - { name: days_with_trips, <<: *num, description: "Days of the month with data (a partial month has fewer)." }
+
+  - name: exec_zone_daily
+    description: Zone x day demand (the API ranks zones over a date range).
+    config: { contract: { enforced: true }, meta: { domain: exec } }
+    columns:
+      - { name: date_day, data_type: date, constraints: [{ type: not_null }], description: Trip date in local time. }
+      - { name: zone_id, data_type: varchar, constraints: [{ type: not_null }], description: Start zone id. }
+      - { name: zone_name, data_type: varchar, description: Human-readable zone name. }
+      - { name: city_code, data_type: varchar, description: City of the zone. }
+      - { name: trips, <<: *num, description: Valid trips started in the zone. }
+      - { name: collected_eur, <<: *eur, description: Money received for those trips. }
+      - { name: avg_duration_min, data_type: "number(9, 1)", description: Average trip duration in minutes. }
+
+  - name: exec_fleet_daily
+    description: Fleet efficiency per city plus ALL (ratios recomputed from sums, weighted by fleet).
+    config: { contract: { enforced: true }, meta: { domain: exec } }
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments: { combination_of_columns: ["date_day", "city_code"] }
+    columns:
+      - { name: date_day, data_type: date, constraints: [{ type: not_null }], description: Fleet snapshot date. }
+      - *city
+      - { name: fleet_size, <<: *num, description: Vehicles in the fleet. }
+      - { name: deployable_vehicles, <<: *num, description: Not retired and not in maintenance. }
+      - { name: vehicles_in_maintenance, <<: *num, description: Vehicles in maintenance that day. }
+      - { name: trips, <<: *num, description: Valid trips that day. }
+      - { name: trips_per_deployable_vehicle, data_type: "number(9, 2)", description: "TVD: trips / deployable vehicles." }
+      - { name: avg_utilization_pct, <<: *rate, description: Share of 24 h a deployable vehicle spent on trips (0-1). }
+      - { name: avg_battery_pct, data_type: "number(9, 1)", description: Average end-of-day battery level. }
+      - { name: collected_eur_per_deployable_vehicle, <<: *eur, description: Revenue per deployable vehicle. }
+
+  - name: exec_maintenance_monthly
+    description: Maintenance tickets and cost by month, city and issue.
+    config: { contract: { enforced: true }, meta: { domain: exec } }
+    columns:
+      - { name: month_start, data_type: date, constraints: [{ type: not_null }], description: First day of the month. }
+      - { name: city_code, data_type: varchar, description: City. }
+      - { name: issue, data_type: varchar, description: Ticket issue category. }
+      - { name: tickets, <<: *num, description: Tickets opened. }
+      - { name: open_tickets, <<: *num, description: Tickets still open. }
+      - { name: total_cost_eur, <<: *eur, description: Repair cost. }
+      - { name: avg_repair_hours, data_type: "number(9, 1)", description: Average hours to repair. }
+
+  - name: exec_retention_monthly
+    description: Cohort retention per home city plus ALL. Exclude is_left_censored_cohort from analysis.
+    config: { contract: { enforced: true }, meta: { domain: exec } }
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments: { combination_of_columns: ["cohort_month", "home_city_code", "months_since_first_trip"] }
+    columns:
+      - { name: cohort_month, data_type: date, constraints: [{ type: not_null }], description: Month of the riders' first trip. }
+      - { name: home_city_code, data_type: varchar, constraints: [{ type: not_null }], description: Home city or ALL. }
+      - { name: months_since_first_trip, <<: *num, description: 0 = the cohort month. }
+      - { name: cohort_size, <<: *num, description: Riders in the cohort. }
+      - { name: active_riders, <<: *num, description: Cohort riders riding that month. }
+      - { name: retention_rate, <<: *rate, description: active_riders / cohort_size (0-1). }
+      - { name: is_left_censored_cohort, data_type: boolean, description: First month of history (riders may be older). }
+
+  - name: exec_fleet_live
+    description: "LIVE: latest reading per vehicle in the last 2 hours, per city plus ALL (reads BRONZE directly)."
+    config: { contract: { enforced: true }, meta: { domain: exec } }
+    columns:
+      - *city
+      - { name: vehicles_reporting, <<: *num, description: Vehicles with a reading in the last 2 hours. }
+      - { name: vehicles_in_ride, <<: *num, description: Of those, currently in a ride. }
+      - { name: vehicles_available, <<: *num, description: Of those, available to rent. }
+      - { name: vehicles_low_battery, <<: *num, description: Of those, battery below 20%. }
+      - { name: avg_battery_pct, data_type: "number(5, 1)", description: Average battery of reporting vehicles. }
+      - { name: last_reading_at_utc, data_type: timestamp_ntz, description: Newest reading (UTC). }
+
+  - name: exec_weather_live
+    description: "LIVE: latest weather observation per city in the last 6 hours (reads BRONZE directly)."
+    config: { contract: { enforced: true }, meta: { domain: exec } }
+    columns:
+      - { name: city_code, data_type: varchar, constraints: [{ type: not_null }], description: City. }
+      - { name: observed_at_utc, data_type: timestamp_ntz, description: Observation time (UTC). }
+      - { name: temperature_c, data_type: "number(5, 1)", description: Temperature at 2 m. }
+      - { name: precipitation_mm, data_type: "number(6, 2)", description: Precipitation. }
+      - { name: wind_kmh, data_type: "number(5, 1)", description: Wind speed at 10 m. }
+      - { name: weather_group, data_type: varchar, description: "clear, cloudy, fog, rain, snow, storm or other." }
+
+  - name: exec_freshness
+    description: Freshness of each dashboard source (drives the "data as of" badge). kind = batch or stream.
+    config: { contract: { enforced: true }, meta: { domain: exec } }
+    columns:
+      - { name: source, data_type: varchar, constraints: [{ type: not_null }], description: "trips, vehicle_telemetry or weather." }
+      - { name: kind, data_type: varchar, description: batch (nightly) or stream (every 10 min). }
+      - { name: latest_data_at_utc, data_type: timestamp_ntz, description: "Newest data point: start of the last trip day (batch) or newest reading (stream)." }
+      - { name: refreshed_at_utc, data_type: timestamp_ntz, description: "When GOLD was rebuilt (batch) or BRONZE last loaded (stream)." }
+      - { name: sla_minutes, <<: *num, description: Age of latest_data_at_utc beyond which the dashboard shows a warning. }
