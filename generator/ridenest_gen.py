@@ -52,6 +52,14 @@ ZONE_NAMES = {
     "BER": ["Mitte", "Kreuzberg", "Prenzlauer Berg", "Friedrichshain", "Charlottenburg"],
     "LIS": ["Baixa", "Alfama", "Bairro Alto", "Belem", "Parque das Nacoes"],
 }
+# Real neighbourhood centres (lat, lon). Coastal / riverside zones sit >= 1 km inland, so the +-0.6 km trip jitter
+# and the mock API's vehicle spread stay on land. (Until 2026-11-29 zones were random offsets from the city centre,
+# which put most of Tel Aviv in the sea and Jaffa north of the city.)
+ZONE_CENTRES = {
+    "TLV": [(32.0905, 34.7820), (32.0640, 34.7770), (32.0510, 34.7640), (32.0575, 34.7700), (32.1130, 34.8050)],
+    "BER": [(52.5200, 13.4050), (52.4986, 13.4030), (52.5390, 13.4240), (52.5150, 13.4540), (52.5160, 13.3040)],
+    "LIS": [(38.7150, -9.1390), (38.7160, -9.1300), (38.7140, -9.1460), (38.7015, -9.2040), (38.7660, -9.1010)],
+}
 MODELS = [("Nimbus S2", "scooter"), ("Nimbus S3", "scooter"), ("Volt E1", "ebike")]
 PROMOS = [("WELCOME20", 20, "2025-01-01", "2027-12-31"), ("BERLIN10", 10, "2026-09-01", "2026-12-31"),
           ("SUMMERTLV", 15, "2026-06-01", "2026-09-30")]
@@ -79,9 +87,15 @@ class Zone:
 
 
 def build_zones(rng: random.Random) -> list[Zone]:
-    return [Zone(f"{code}-Z{i+1}", code, n,
-                 round(c["lat"] + rng.uniform(-0.03, 0.03), 5), round(c["lon"] + rng.uniform(-0.04, 0.04), 5))
-            for code, c in CITIES.items() for i, n in enumerate(ZONE_NAMES[code])]
+    zones = []
+    for code in CITIES:
+        for i, n in enumerate(ZONE_NAMES[code]):
+            # Keep drawing the two numbers the old random placement used, so the seeded stream - and with it every
+            # rider, vehicle, trip, id and amount - is unchanged. Only coordinates move.
+            rng.uniform(-0.03, 0.03), rng.uniform(-0.04, 0.04)
+            lat, lon = ZONE_CENTRES[code][i]
+            zones.append(Zone(f"{code}-Z{i+1}", code, n, lat, lon))
+    return zones
 
 
 # --------------------------------------------------------------------------- helpers
