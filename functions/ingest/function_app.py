@@ -1,7 +1,7 @@
 """RideNest API ingestion (Azure Functions, Python v2 model).
 
   ingest_timer   every 10 min (disabled in dev via AzureWebJobs.ingest_timer.Disabled)
-  POST /api/backfill {"from": iso, "to": iso, "sources": [...]}   function key; re-pulls a range (max 7 days)
+  GET /api/backfill?from=<iso>&to=<iso>&sources=a,b   function key; re-pulls a range (max 7 days)
 
 Identity: the app's system-assigned managed identity (lake: Blob Data Contributor; state account: Blob Data Owner).
 """
@@ -58,13 +58,18 @@ def ingest_timer(timer: func.TimerRequest) -> None:
             logging.warning("%s is %d windows behind; catching up over the next runs", source, s["behind_windows"])
 
 
-@app.route(route="backfill", methods=["POST"])
+@app.route(route="backfill", methods=["GET", "POST"])
 def backfill(req: func.HttpRequest) -> func.HttpResponse:
+    """GET /api/backfill?from=<iso>&to=<iso>&sources=a,b   (POST with the same fields as JSON also works)."""
     try:
-        body = req.get_json()
-        sources = tuple(body.get("sources") or core.SOURCES)
-        summary = core.run_backfill(_context(), core.parse_ts(body["from"]), core.parse_ts(body["to"]), sources)
+        if req.method == "GET":
+            params = {"from": req.params["from"], "to": req.params["to"]}
+            sources = tuple(s for s in req.params.get("sources", "").split(",") if s) or core.SOURCES
+        else:
+            params = req.get_json()
+            sources = tuple(params.get("sources") or core.SOURCES)
+        summary = core.run_backfill(_context(), core.parse_ts(params["from"]), core.parse_ts(params["to"]), sources)
     except (ValueError, KeyError) as exc:
         return func.HttpResponse(json.dumps({"error": str(exc)}), status_code=400, mimetype="application/json")
-    logging.info("backfill %s -> %s", body, json.dumps(summary))
+    logging.info("backfill %s %s -> %s", params, sources, json.dumps(summary))
     return func.HttpResponse(json.dumps(summary), mimetype="application/json")
