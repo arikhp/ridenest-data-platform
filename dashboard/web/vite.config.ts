@@ -1,5 +1,5 @@
 import react from "@vitejs/plugin-react";
-import { defineConfig } from "vite";
+import { defineConfig } from "vitest/config";
 
 // `npm run dev` proxies /api to a local uvicorn (dashboard/api) on :8765.
 export default defineConfig({
