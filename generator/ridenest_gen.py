@@ -339,6 +339,29 @@ def export_fleet(args, path: str):
     print(f"fleet roster: {len(roster)} vehicles ({args.profile} profile) -> {path}")
 
 
+# Transient Azure SQL login errors. The serverless database auto-pauses after 15 idle minutes; the first login
+# only starts the resume and fails with 40613 within seconds, so keep retrying until it is online (~1 min).
+SQL_TRANSIENT = {40613, 40197, 40501, 49918, 49919, 49920, 4060, 40615}
+
+
+def connect_sql(server: str, password: str, deadline_s: int = 600):
+    """pymssql.connect with retries on transient errors (paused database resuming, firewall rule propagating)."""
+    start, attempt = time.monotonic(), 0
+    while True:
+        attempt += 1
+        try:
+            return pymssql.connect(server=f"{server}.database.windows.net", user="ridenestadmin", password=password,
+                                   database="sqldb-billing", tds_version="7.4", login_timeout=120, timeout=600)
+        except pymssql.OperationalError as e:
+            code = e.args[0][0] if e.args and isinstance(e.args[0], tuple) else None
+            waited = time.monotonic() - start
+            if code not in SQL_TRANSIENT or waited > deadline_s:
+                raise
+            delay = min(10 * attempt, 30)
+            print(f"SQL not ready (error {code}, attempt {attempt}, {waited:.0f}s); retrying in {delay}s", flush=True)
+            time.sleep(delay)
+
+
 @contextlib.contextmanager
 def temporary_firewall_rule(server: str):
     """Open the SQL firewall for this machine's current public IP, and always close it again.
@@ -362,9 +385,7 @@ def run(args, sfx: str, server: str):
     cred = AzureCliCredential()
     lake = Lake(f"stridenest{args.env}{sfx}", cred)
     kv = SecretClient(f"https://kv-ridenest-{args.env}-{sfx[:4]}.vault.azure.net", credential=cred)
-    conn = pymssql.connect(server=f"{server}.database.windows.net", user="ridenestadmin",
-                           password=kv.get_secret("sql-admin-password").value, database="sqldb-billing",
-                           tds_version="7.4", login_timeout=120, timeout=600)
+    conn = connect_sql(server, kv.get_secret("sql-admin-password").value)
     conn.autocommit(False)
     cur = conn.cursor()
 
