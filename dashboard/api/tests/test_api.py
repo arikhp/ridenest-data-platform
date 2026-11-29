@@ -79,3 +79,38 @@ def test_internal_errors_do_not_leak_details(client, db):
     db.fail = True
     r = TestClient(main.app, raise_server_exceptions=False).get("/api/daily")
     assert r.status_code == 500 and r.json() == {"detail": "internal error"}
+
+
+def test_map_demand_returns_geojson_and_hides_small_cells(client, db):
+    boundary = '{"type":"Polygon","coordinates":[[[34.78,32.08],[34.79,32.08],[34.79,32.09],[34.78,32.08]]]}'
+    db.answers[q.MAP_DEMAND] = [
+        {"h3_cell": "892db0cc12fffff", "trips_started": 12, "trips_ended": 9, "boundary": boundary}
+    ]
+    r = client.get("/api/map/demand?map_city=TLV&start=2026-11-20&end=2026-11-28")
+    assert r.status_code == 200
+    body = r.json()
+    (f,) = body["geojson"]["features"]
+    assert f["geometry"]["type"] == "Polygon" and f["properties"] == {"h3": "892db0cc12fffff", "starts": 12, "ends": 9}
+    (params,) = calls_for(db, q.MAP_DEMAND)
+    assert params["city"] == "TLV" and params["min_trips"] == q.MIN_CELL_TRIPS >= 3
+
+
+def test_map_needs_a_single_city(client):
+    assert client.get("/api/map/demand?map_city=ALL").status_code == 422
+    assert client.get("/api/map/vehicles").status_code == 422
+
+
+def test_map_vehicles_are_points(client, db):
+    db.answers[q.MAP_VEHICLES] = [
+        {
+            "vehicle_id": "V-1",
+            "vehicle_type": "e-scooter",
+            "lat": 52.5,
+            "lon": 13.4,
+            "status": "available",
+            "battery_pct": 80,
+            "reading_at_utc": "2026-11-29T20:00:00",
+        }
+    ]
+    (f,) = client.get("/api/map/vehicles?map_city=BER").json()["geojson"]["features"]
+    assert f["geometry"] == {"type": "Point", "coordinates": [13.4, 52.5]} and f["properties"]["status"] == "available"

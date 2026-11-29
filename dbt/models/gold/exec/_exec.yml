@@ -135,3 +135,29 @@ models:
       - { name: latest_data_at_utc, data_type: timestamp_ntz, description: "Newest data point: start of the last trip day (batch) or newest reading (stream)." }
       - { name: refreshed_at_utc, data_type: timestamp_ntz, description: "When GOLD was rebuilt (batch) or BRONZE last loaded (stream)." }
       - { name: sla_minutes, <<: *num, description: Age of latest_data_at_utc beyond which the dashboard shows a warning. }
+
+  - name: exec_trip_hex_daily
+    description: "Trip demand map: trip starts and ends per H3 hexagon (resolution 9, ~0.1 km2) per local day. Valid trips only; no trip-level data."
+    config: { contract: { enforced: true }, meta: { domain: exec } }
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments: { combination_of_columns: ["date_day", "city_code", "h3_cell"] }
+    columns:
+      - { name: date_day, data_type: date, constraints: [{ type: not_null }], description: Trip date in local time. }
+      - { name: city_code, data_type: varchar, constraints: [{ type: not_null }], description: City. }
+      - { name: h3_cell, data_type: varchar, constraints: [{ type: not_null }], description: "H3 cell id, resolution 9 (~0.1 km2)." }
+      - { name: trips_started, <<: *num, description: Valid trips that started in the cell. }
+      - { name: trips_ended, <<: *num, description: Valid trips that ended in the cell. }
+
+  - name: exec_fleet_positions_live
+    description: "LIVE: latest position and status per vehicle in the last 2 hours (reads BRONZE directly)."
+    config: { contract: { enforced: true }, meta: { domain: exec } }
+    columns:
+      - { name: vehicle_id, data_type: varchar, constraints: [{ type: not_null }], description: Vehicle id. }
+      - { name: city_code, data_type: varchar, description: Vehicle's city. }
+      - { name: vehicle_type, data_type: varchar, description: e-scooter or e-bike. }
+      - { name: lat, data_type: float, description: Latitude of the latest reading. }
+      - { name: lon, data_type: float, description: Longitude of the latest reading. }
+      - { name: status, data_type: varchar, description: "available, in_ride, low_battery or maintenance." }
+      - { name: battery_pct, data_type: "number(3, 0)", description: Battery level (%). }
+      - { name: reading_at_utc, data_type: timestamp_ntz, description: Time of the reading (UTC). }

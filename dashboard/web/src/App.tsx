@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { lazy, Suspense, useMemo, useState } from "react";
 import type { City, CityRevenueRow, DailyRow, FleetRow, Freshness, Live, MaintenanceRow, Me, MonthlyRow, RetentionRow, Summary, ZoneRow } from "./api";
 import { DailyTrend, FleetEfficiency, MaintenanceByIssue, MonthlyRevenue, RetentionCurves, RevenueByCity } from "./charts";
 import { Badge, Card, Kpi, Segmented, State } from "./components";
@@ -13,6 +13,8 @@ const PRESETS: { value: Preset; label: string }[] = [
 ];
 const CITIES: { value: City; label: string }[] = (["ALL", "TLV", "BER", "LIS"] as City[]).map((c) => ({ value: c, label: CITY_NAME[c] }));
 const LIVE_POLL_MS = 60_000;
+// MapLibre is large: load it only when the map section renders, so the KPIs appear first.
+const MapView = lazy(() => import("./MapView"));
 
 function addDays(iso: string, days: number): string {
   const d = new Date(`${iso}T00:00:00Z`);
@@ -117,6 +119,14 @@ export default function App() {
             })}
           </div>
         </State>
+      </Card>
+
+      <Card title="Map" subtitle="Where trips start and end over the selected period, and where every vehicle is right now" className="map-card">
+        {params ? (
+          <Suspense fallback={<div className="state skeleton" style={{ minHeight: 460 }} />}>
+            <MapView city={city} start={params.start} end={params.end} />
+          </Suspense>
+        ) : <div className="state skeleton" style={{ minHeight: 460 }} />}
       </Card>
 
       <div className="grid g-2-1">

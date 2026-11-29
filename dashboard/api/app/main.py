@@ -5,6 +5,7 @@ it passes the user as X-MS-CLIENT-PRINCIPAL-NAME. /api/health is the only path o
 tests) and returns no business data.
 """
 
+import json
 import logging
 from datetime import date, timedelta
 from typing import Annotated, Any
@@ -174,6 +175,44 @@ def retention(db: Db, p: P):
 def live(db: Db):
     ttl = settings.live_cache_ttl_s
     return {"fleet": run(db, q.FLEET_LIVE, ttl=ttl), "weather": run(db, q.WEATHER_LIVE, ttl=ttl)}
+
+
+MapCity = Annotated[str, Query(pattern="^(TLV|BER|LIS)$")]
+
+
+def _feature(geometry: dict[str, Any], **props: Any) -> dict[str, Any]:
+    return {"type": "Feature", "geometry": geometry, "properties": props}
+
+
+@app.get("/api/map/demand")
+def map_demand(db: Db, p: P, map_city: Annotated[MapCity, Query(alias="map_city")]):
+    rows = run(db, q.MAP_DEMAND, city=map_city, start=p.start, end=p.end, min_trips=q.MIN_CELL_TRIPS)
+    features = [
+        _feature(json.loads(r["boundary"]), h3=r["h3_cell"], starts=r["trips_started"], ends=r["trips_ended"])
+        for r in rows
+    ]
+    return {
+        "period": {**p.meta(), "city": map_city},
+        "min_trips": q.MIN_CELL_TRIPS,
+        "geojson": {"type": "FeatureCollection", "features": features},
+    }
+
+
+@app.get("/api/map/vehicles")
+def map_vehicles(db: Db, map_city: Annotated[MapCity, Query(alias="map_city")]):
+    rows = run(db, q.MAP_VEHICLES, ttl=settings.live_cache_ttl_s, city=map_city)
+    features = [
+        _feature(
+            {"type": "Point", "coordinates": [r["lon"], r["lat"]]},
+            id=r["vehicle_id"],
+            type=r["vehicle_type"],
+            status=r["status"],
+            battery=r["battery_pct"],
+            at=r["reading_at_utc"],
+        )
+        for r in rows
+    ]
+    return {"city": map_city, "geojson": {"type": "FeatureCollection", "features": features}}
 
 
 # ---- React build (dashboard/web/dist), with SPA fallback ----

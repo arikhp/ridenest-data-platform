@@ -97,3 +97,21 @@ from exec_weather_live order by city_code
 """
 
 DATA_RANGE = "select min(date_day) as first_day, max(date_day) as last_day from exec_kpi_daily where city_code = 'ALL'"
+
+# Trip demand map: hexagon counts over the period. Cells with fewer than MIN_CELL_TRIPS trips are hidden so a single
+# rider's trip can't be singled out. The boundary comes back as a GeoJSON polygon.
+MIN_CELL_TRIPS = 3
+MAP_DEMAND = """
+select h3_cell, sum(trips_started) as trips_started, sum(trips_ended) as trips_ended,
+       st_asgeojson(h3_cell_to_boundary(h3_cell))::varchar as boundary
+from exec_trip_hex_daily
+where city_code = %(city)s and date_day between %(start)s and %(end)s
+group by h3_cell
+having sum(trips_started) + sum(trips_ended) >= %(min_trips)s
+"""
+
+MAP_VEHICLES = """
+select vehicle_id, vehicle_type, lat, lon, status, battery_pct, reading_at_utc
+from exec_fleet_positions_live
+where city_code = %(city)s
+"""
