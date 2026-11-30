@@ -1,48 +1,47 @@
-import { Area, Bar, BarChart, CartesianGrid, Cell, ComposedChart, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import type { CityRevenueRow, DailyRow, FleetRow, MaintenanceRow, MonthlyRow, RetentionRow } from "./api";
+import { Area, Bar, BarChart, CartesianGrid, Cell, ComposedChart, Legend, Line, LineChart, ReferenceDot, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import type { DailyRow, FleetRow, MaintenanceRow, MonthlyRow, RetentionRow } from "./api";
 import { dayShort, dec1, eur, eurCompact, monthShort, num, pct } from "./format";
-import { C, CITY_COLOR, CITY_NAME, RETENTION_COLORS } from "./theme";
+import { C, RETENTION_COLORS } from "./theme";
 
 const axis = { stroke: C.axis, fontSize: 12, tickLine: false, axisLine: false } as const;
 const tip = { contentStyle: { background: "var(--surface)", border: "1px solid var(--border)", borderRadius: 8, color: "var(--text)" }, labelStyle: { color: "var(--muted)" } };
 
 export function DailyTrend({ rows }: { rows: DailyRow[] }) {
+  const lastRow = rows[rows.length - 1];
   return (
-    <ResponsiveContainer width="100%" height={280}>
-      <ComposedChart data={rows} margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
+    <ResponsiveContainer width="100%" height={320}>
+      <ComposedChart data={rows} margin={{ top: 36, right: 16, bottom: 0, left: 0 }}>
         <defs>
           <linearGradient id="rev" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor={C.primary} stopOpacity={0.35} />
+            <stop offset="0%" stopColor={C.primary} stopOpacity={0.32} />
             <stop offset="100%" stopColor={C.primary} stopOpacity={0.02} />
           </linearGradient>
         </defs>
         <CartesianGrid stroke={C.grid} vertical={false} />
         <XAxis dataKey="date_day" tickFormatter={dayShort} {...axis} minTickGap={24} />
-        <YAxis yAxisId="eur" tickFormatter={eurCompact} {...axis} width={56} />
+        <YAxis yAxisId="eur" tickFormatter={eurCompact} {...axis} width={60} />
         <YAxis yAxisId="trips" orientation="right" tickFormatter={num} {...axis} width={44} />
         <Tooltip {...tip} labelFormatter={(l) => dayShort(String(l))} formatter={(v: number, n) => (n === "Collected revenue" ? eur(v) : num(v))} />
         <Legend iconType="circle" wrapperStyle={{ fontSize: 12 }} />
-        <Area isAnimationActive={false} yAxisId="eur" type="monotone" dataKey="collected_eur" name="Collected revenue" stroke={C.primary} fill="url(#rev)" strokeWidth={2} />
-        <Line isAnimationActive={false} yAxisId="trips" type="monotone" dataKey="trips" name="Trips" stroke={C.accent} strokeWidth={2} dot={false} />
+        <Area isAnimationActive={false} yAxisId="eur" type="monotone" dataKey="collected_eur" name="Collected revenue" stroke={C.primary} fill="url(#rev)" strokeWidth={2.5} />
+        <Line isAnimationActive={false} yAxisId="trips" type="monotone" dataKey="trips" name="Trips" stroke={C.accent} strokeWidth={1.8} strokeDasharray="5 4" dot={false} />
+        {lastRow && (
+          <ReferenceDot yAxisId="eur" x={lastRow.date_day} y={lastRow.collected_eur} r={5} fill={C.primary} stroke="#fff" strokeWidth={2}
+            label={(p: { viewBox?: { x?: number; y?: number } }) => <LastValue x={p.viewBox?.x ?? 0} y={p.viewBox?.y ?? 0} text={eurCompact(lastRow.collected_eur)} />} />
+        )}
       </ComposedChart>
     </ResponsiveContainer>
   );
 }
 
-export function RevenueByCity({ rows }: { rows: CityRevenueRow[] }) {
-  const data = rows.map((r) => ({ ...r, name: CITY_NAME[r.city_code] ?? r.city_code }));
+/** Blue callout above the latest point ("€3.9k"), like a pinned tooltip. */
+function LastValue({ x, y, text }: { x: number; y: number; text: string }) {
+  const w = text.length * 7.6 + 18;
   return (
-    <ResponsiveContainer width="100%" height={280}>
-      <BarChart data={data} layout="vertical" margin={{ top: 8, right: 16, bottom: 0, left: 8 }}>
-        <CartesianGrid stroke={C.grid} horizontal={false} />
-        <XAxis type="number" tickFormatter={eurCompact} {...axis} />
-        <YAxis type="category" dataKey="name" {...axis} width={72} />
-        <Tooltip {...tip} formatter={(v: number) => eur(v)} cursor={{ fill: "var(--hover)" }} />
-        <Bar isAnimationActive={false} dataKey="collected_eur" name="Collected revenue" radius={[0, 6, 6, 0]} barSize={26}>
-          {data.map((r) => <Cell key={r.city_code} fill={CITY_COLOR[r.city_code] ?? C.primary} />)}
-        </Bar>
-      </BarChart>
-    </ResponsiveContainer>
+    <g transform={`translate(${x - w + 6}, ${y - 34})`}>
+      <rect width={w} height={24} rx={6} fill={C.primary} />
+      <text x={w / 2} y={16} textAnchor="middle" fill="#fff" fontSize={12.5} fontWeight={600}>{text}</text>
+    </g>
   );
 }
 

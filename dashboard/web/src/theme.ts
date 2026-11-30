@@ -1,5 +1,5 @@
 // Fixed colour per city so a city looks the same in every chart.
 export const CITY_NAME: Record<string, string> = { ALL: "All cities", TLV: "Tel Aviv", BER: "Berlin", LIS: "Lisbon" };
-export const CITY_COLOR: Record<string, string> = { TLV: "#3cc4b3", BER: "#7b97ff", LIS: "#ff9a7a" };
-export const C = { primary: "#2bb3a3", primarySoft: "rgba(43,179,163,0.2)", accent: "#f2b65a", grid: "var(--grid)", axis: "var(--muted)" };
-export const RETENTION_COLORS = ["#1e9e8f", "#5fd0c1", "#7b97ff", "#b18cf2", "#ff9a7a", "#f2b65a", "#a7b3c0"];
+export const CITY_COLOR: Record<string, string> = { TLV: "#14b8a6", BER: "#6366f1", LIS: "#fb923c" };
+export const C = { primary: "#2563eb", primarySoft: "rgba(37,99,235,0.16)", accent: "#f59e0b", grid: "var(--grid)", axis: "var(--muted)" };
+export const RETENTION_COLORS = ["#2563eb", "#60a5fa", "#14b8a6", "#6366f1", "#fb923c", "#f59e0b", "#94a3b8"];

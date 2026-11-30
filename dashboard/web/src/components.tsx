@@ -1,10 +1,9 @@
 import type { ReactNode } from "react";
 import type { Status } from "./api";
-import { pct } from "./format";
 
-export function Card({ title, subtitle, children, className = "", right }: { title: string; subtitle?: string; children: ReactNode; className?: string; right?: ReactNode }) {
+export function Card({ title, subtitle, children, className = "", right, id }: { title: string; subtitle?: string; children: ReactNode; className?: string; right?: ReactNode; id?: string }) {
   return (
-    <section className={`card ${className}`}>
+    <section className={`card ${className}`} id={id}>
       <header className="card-head">
         <div>
           <h2>{title}</h2>
@@ -17,16 +16,17 @@ export function Card({ title, subtitle, children, className = "", right }: { tit
   );
 }
 
-export function Kpi({ label, value, delta, hint, invert = false }: { label: string; value: string; delta: number | null; hint?: string; invert?: boolean }) {
+export function Kpi({ label, value, delta, caption, icon, invert = false }: { label: string; value: string; delta: number | null; caption?: string; icon?: ReactNode; invert?: boolean }) {
   const good = delta == null ? null : invert ? delta < 0 : delta > 0;
   const cls = delta == null || Math.abs(delta) < 0.0005 ? "flat" : good ? "up" : "down";
   return (
     <div className="kpi">
-      <div className="kpi-label">{label}</div>
-      <div className="kpi-value">{value}</div>
-      <div className={`kpi-delta ${cls}`} title={hint}>
-        {delta == null ? "no prior period" : `${delta > 0 ? "▲" : delta < 0 ? "▼" : "■"} ${pct(Math.abs(delta))} vs prior period`}
+      <div className="kpi-top"><span className="kpi-label">{label}</span>{icon && <span className={`kpi-icon ${cls}`} aria-hidden>{icon}</span>}</div>
+      <div className="kpi-row">
+        <span className="kpi-value">{value}</span>
+        {delta != null && <span className={`pill ${cls}`}>{delta > 0 ? "↑" : delta < 0 ? "↓" : "■"} {delta > 0 ? "+" : ""}{(delta * 100).toFixed(1)}%</span>}
       </div>
+      <div className="kpi-caption">{delta == null ? "No prior period to compare" : caption}</div>
     </div>
   );
 }
