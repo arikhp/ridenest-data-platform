@@ -2,6 +2,9 @@
 # 10-minute timer is off. Same file names as the timer, so re-running a range is safe (Snowpipe never loads
 # a file name twice; SILVER dedupes on the record key).
 #   from / to : UTC, yyyy-mm-dd or yyyy-mm-ddTHH:MM. `to` is exclusive; max 7 days per run.
+# Preprod mirrors prod: re-pull them together (env preprod+prod, the default), with the range resolved once.
+# After the re-pull, the rewritten files are force-loaded into BRONZE (functions/ops/force_reload.py): Snowpipe does
+# not reliably reload a rewritten file name, so without this a corrected re-pull could stay invisible.
 name: api-backfill
 
 on:
@@ -10,8 +13,8 @@ on:
       env:
         description: Environment
         type: choice
-        options: [dev, preprod, prod]
-        default: dev
+        options: [preprod+prod, dev, preprod, prod]
+        default: preprod+prod
       from:
         description: Start (UTC), e.g. 2026-11-20 or 2026-11-20T06:00
         type: string
@@ -29,19 +32,45 @@ permissions:
   id-token: write
   contents: read
 
-concurrency:
-  group: api-backfill-${{ inputs.env }}
-  cancel-in-progress: false
-
 jobs:
+  # Resolve the env list and the range ONCE, so every env re-pulls exactly the same windows ("to" empty = now).
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      envs: ${{ steps.p.outputs.envs }}
+      from: ${{ steps.p.outputs.from }}
+      to: ${{ steps.p.outputs.to }}
+    steps:
+      - id: p
+        shell: bash
+        env:
+          CHOICE: ${{ inputs.env }}
+          FROM: ${{ inputs.from }}
+          TO: ${{ inputs.to }}
+        run: |
+          set -euo pipefail
+          START=$(date -u -d "$FROM" +%s)
+          if [ -n "$TO" ]; then END=$(date -u -d "$TO" +%s); else END=$(( $(date -u +%s) / 600 * 600 )); fi
+          ENVS=$(python3 -c "import json,sys; print(json.dumps(sys.argv[1].split('+')))" "$CHOICE")
+          { echo "envs=$ENVS"; echo "from=$(date -u -d "@$START" +%FT%H:%M)"; echo "to=$(date -u -d "@$END" +%FT%H:%M)"; } >> "$GITHUB_OUTPUT"
+
   backfill:
-    name: backfill ${{ inputs.env }}
+    name: backfill ${{ matrix.env }}
+    needs: plan
+    strategy:
+      fail-fast: false
+      matrix:
+        env: ${{ fromJSON(needs.plan.outputs.envs) }}
+    concurrency:
+      group: api-backfill-${{ matrix.env }}
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     timeout-minutes: 120
-    environment: ${{ inputs.env == 'prod' && 'prod-ops' || inputs.env }}
+    environment: ${{ matrix.env == 'prod' && 'prod-ops' || matrix.env }}
     env:
-      ENV: ${{ inputs.env }}
+      ENV: ${{ matrix.env }}
       RG: rg-ridenest-ilc
+      SNOWFLAKE_ACCOUNT: ${{ secrets.SNOWFLAKE_ORGANIZATION_NAME }}-${{ secrets.SNOWFLAKE_ACCOUNT_NAME }}
     steps:
       - uses: azure/login@v2
         with:
@@ -52,8 +81,8 @@ jobs:
       - name: Backfill in 6-hour chunks
         shell: bash
         env:
-          FROM: ${{ inputs.from }}
-          TO: ${{ inputs.to }}
+          FROM: ${{ needs.plan.outputs.from }}
+          TO: ${{ needs.plan.outputs.to }}
           SOURCES: ${{ inputs.sources }}
         run: |
           set -euo pipefail
@@ -84,4 +113,24 @@ jobs:
             T=$N
           done
           echo "" >> "$GITHUB_STEP_SUMMARY"
-          echo "Snowpipe loads the files within a few minutes; SILVER/GOLD pick them up on the next dbt build (daily.yml)." >> "$GITHUB_STEP_SUMMARY"
+          echo "SILVER/GOLD pick up the reloaded rows on the next dbt build (daily.yml)." >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Force-load the rewritten files into BRONZE
+        shell: bash
+        env:
+          FROM: ${{ needs.plan.outputs.from }}
+          TO: ${{ needs.plan.outputs.to }}
+          SOURCES: ${{ inputs.sources }}
+        run: |
+          set -euo pipefail
+          pip install -q snowflake-connector-python cryptography
+          SFX=$(printf "%s" "${{ secrets.AZURE_SUBSCRIPTION_ID }}" | sha1sum | cut -c1-4)
+          KEY=$(az keyvault secret show --vault-name "kv-ridenest-${ENV}-${SFX}" -n snowflake-loader-private-key --query value -o tsv)
+          while IFS= read -r line; do [ -n "$line" ] && echo "::add-mask::$line"; done <<< "$KEY"
+          sleep 120 # let Snowpipe drain the rewrite notifications first (any file it does reload has the same new content)
+          SNOWFLAKE_LOADER_PRIVATE_KEY="$KEY" python functions/ops/force_reload.py --env "$ENV" \
+            --from "$FROM" --to "$TO" --sources "$(printf "%s" "$SOURCES" | tr -d ' ')" | tee -a "$GITHUB_STEP_SUMMARY"
