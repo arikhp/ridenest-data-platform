@@ -105,3 +105,14 @@ output "dashboard_apps" {
     object_id = azuread_application.dashboard[e].object_id
   } }
 }
+
+# Container Apps needs its resource provider registered on the subscription (a subscription-level action the
+# RG-scoped CI identities can't take). Registered by the owner on 2026-11-30; imported here so a fresh setup does it.
+resource "azurerm_resource_provider_registration" "container_apps" {
+  name = "Microsoft.App"
+}
+
+import {
+  to = azurerm_resource_provider_registration.container_apps
+  id = "/subscriptions/${var.subscription_id}/providers/Microsoft.App"
+}
