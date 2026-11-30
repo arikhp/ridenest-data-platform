@@ -73,7 +73,8 @@ resource "snowflake_pipe" "raw_api" {
   depends_on = [terraform_data.auto_ingest_gate]
 }
 
-# LOADER watches the pipes (SYSTEM$PIPE_STATUS, COPY_HISTORY) and can refresh them after a backfill.
+# LOADER watches the pipes (SYSTEM$PIPE_STATUS, COPY_HISTORY), can refresh them, and force-reloads rewritten files
+# after a backfill (functions/ops/force_reload.py: COPY ... FORCE = TRUE, hence INSERT on the tables).
 resource "snowflake_grant_privileges_to_account_role" "loader_pipes" {
   for_each          = snowflake_pipe.raw_api
   account_role_name = snowflake_account_role.r["LOADER"].name
@@ -87,7 +88,7 @@ resource "snowflake_grant_privileges_to_account_role" "loader_pipes" {
 resource "snowflake_grant_privileges_to_account_role" "loader_api_tables" {
   for_each          = snowflake_table.raw_api
   account_role_name = snowflake_account_role.r["LOADER"].name
-  privileges        = ["SELECT"]
+  privileges        = ["SELECT", "INSERT"]
   on_schema_object {
     object_type = "TABLE"
     object_name = each.value.fully_qualified_name
