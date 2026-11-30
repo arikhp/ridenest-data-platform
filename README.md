@@ -265,7 +265,7 @@ cd infra/envs/dev/snowflake && terraform init -backend-config=../../backend.hcl 
 - [x] dbt SILVER (dev + preprod built; prod via dbt CI/CD, next)
 - [x] dbt GOLD (dev + preprod built)
 - [x] dbt CI/CD (PR schemas, dev → preprod → prod)
-- [x] Scheduled daily runs (generator → ADF → dbt), prod 02:30 UTC
+- [x] Scheduled daily runs (generator → ADF → dbt), preprod + prod together at 02:30 UTC (identical data)
 - [x] Failure alerts (GitHub issue per env, auto-closed on recovery)
 - [x] Data catalog site (dbt docs on GitHub Pages, refreshed nightly)
 - [ ] External APIs every 10 min (Functions → bronze → Snowpipe → dbt): code + CI/CD in place; per-env Snowpipe consent pending
