@@ -15,7 +15,8 @@ const PRESETS: { value: Preset; label: string }[] = [
   { value: "7", label: "7 days" }, { value: "30", label: "30 days" }, { value: "90", label: "90 days" }, { value: "365", label: "12 months" },
 ];
 const CITIES: { value: City; label: string }[] = (["ALL", "TLV", "BER", "LIS"] as City[]).map((c) => ({ value: c, label: CITY_NAME[c] }));
-const LIVE_POLL_MS = 60_000;
+// Live data lands every 10 minutes (API ingestion), so polling faster only keeps the BI warehouse awake.
+const LIVE_POLL_MS = 10 * 60_000;
 // MapLibre is large: load it only when the map section renders, so the KPIs appear first.
 const MapView = lazy(() => import("./MapView"));
 
@@ -121,7 +122,7 @@ export default function App() {
           <Card
             id="live"
             title="Right now"
-            subtitle="Live fleet status and weather, refreshed every minute"
+            subtitle="Live fleet status and weather, refreshed every 10 minutes"
             className="live"
             right={fresh.data && (stream.length
               ? <Badge status={worst(stream.map((s) => s.status))}>Updated {ago(liveAge)}</Badge>
