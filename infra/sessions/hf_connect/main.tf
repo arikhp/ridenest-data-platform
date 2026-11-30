@@ -64,7 +64,7 @@ data "azurerm_key_vault_secret" "streamer_key" {
 }
 
 resource "azurerm_container_app" "connect" {
-  name                         = "ca-ridenest-hf-connect-${var.env}-${local.suffix}"
+  name                         = "ca-ridenest-hfc-${var.env}-${local.suffix}" # Container App names: max 32 chars
   resource_group_name          = data.azurerm_resource_group.rg.name
   container_app_environment_id = "${data.azurerm_resource_group.rg.id}/providers/Microsoft.App/managedEnvironments/cae-ridenest-dashboard"
   revision_mode                = "Single"

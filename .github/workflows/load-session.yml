@@ -196,7 +196,7 @@ jobs:
       - name: Delete leftover session containers (a cancelled connect job may not have cleaned up)
         shell: bash
         run: |
-          for APP in $(az containerapp list -g "$RG" --query "[?tags.domain=='hf-stream' && starts_with(name, 'ca-ridenest-hf-connect-')].name" -o tsv); do
+          for APP in $(az containerapp list -g "$RG" --query "[?tags.domain=='hf-stream' && starts_with(name, 'ca-ridenest-hfc-')].name" -o tsv); do
             echo "deleting $APP"; az containerapp delete -g "$RG" -n "$APP" --yes -o none
           done
       - name: Hub down
