@@ -1,4 +1,4 @@
-import { lazy, Suspense, useMemo, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import type { City, CityRevenueRow, DailyRow, FleetRow, Freshness, Live, MaintenanceRow, Me, MonthlyRow, RetentionRow, Summary, ZoneRow } from "./api";
 import { DailyTrend, FleetEfficiency, MaintenanceByIssue, MonthlyRevenue, RetentionCurves, RevenueByCity } from "./charts";
 import { Badge, Card, Kpi, Segmented, State } from "./components";
@@ -24,7 +24,17 @@ function addDays(iso: string, days: number): string {
   return d.toISOString().slice(0, 10);
 }
 
+type Theme = "light" | "dark";
+function savedTheme(): Theme {
+  try { return localStorage.getItem("rn-theme") === "dark" ? "dark" : "light"; } catch { return "light"; }
+}
+
 export default function App() {
+  const [theme, setTheme] = useState<Theme>(savedTheme);
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+    try { localStorage.setItem("rn-theme", theme); } catch { /* private mode */ }
+  }, [theme]);
   const [preset, setPreset] = useState<Preset>("30");
   const [city, setCity] = useState<City>("ALL");
   const fresh = useApi<Freshness>("/api/freshness", {}, LIVE_POLL_MS);
@@ -69,6 +79,10 @@ export default function App() {
               {STATUS_LABEL[overall]} · {fresh.data.sources.map(describe).join(" · ")}
             </Badge>
           )}
+          <button className="theme-toggle" onClick={() => setTheme(theme === "light" ? "dark" : "light")}
+            aria-label={theme === "light" ? "Switch to dark theme" : "Switch to light theme"} title={theme === "light" ? "Dark theme" : "Light theme"}>
+            {theme === "light" ? "☾" : "☀"}
+          </button>
           {me.data?.name && <span className="user" title={`Signed in with Microsoft Entra ID as ${me.data.name}`}>{me.data.display_name ?? me.data.name}</span>}
         </div>
       </header>
