@@ -66,7 +66,7 @@ data "azurerm_storage_account" "lake" {
 # Key pairs for the Snowflake service users. The private key lives in Terraform state (Entra-protected
 # blob) and in the env Key Vault, where ADF (loader) and the dbt job read it.
 resource "tls_private_key" "svc" {
-  for_each  = toset(["loader", "dbt"])
+  for_each  = toset(["loader", "dbt", "streamer"]) # streamer: Kafka connector (high-frequency telemetry)
   algorithm = "RSA"
   rsa_bits  = 2048
 }
@@ -118,6 +118,7 @@ module "snowflake" {
   auto_ingest_gate         = try(time_sleep.queue_role_propagation[0].id, "")
   monthly_credit_quota     = var.credit_quota
   service_user_public_keys = { for k, key in tls_private_key.svc : k => trimspace(replace(replace(key.public_key_pem, "-----BEGIN PUBLIC KEY-----", ""), "-----END PUBLIC KEY-----", "")) }
+  hf_stream                = { enabled = true, credit_quota = 23 } # 1 Hz TLV load sessions; dev 4 / preprod 23 / prod 23 = 50 credits
   bi_user = {
     password       = random_password.bi.result
     rsa_public_key = trimspace(replace(replace(tls_private_key.bi.public_key_pem, "-----BEGIN PUBLIC KEY-----", ""), "-----END PUBLIC KEY-----", ""))

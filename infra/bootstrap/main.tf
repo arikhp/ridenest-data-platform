@@ -116,7 +116,7 @@ resource "azurerm_consumption_budget_resource_group" "monthly" {
   notification {
     enabled        = true
     operator       = "GreaterThan"
-    threshold      = 60 # % of budget, actual spend
+    threshold      = 66 # % of budget, actual spend (~$40 of $60)
     threshold_type = "Actual"
     contact_roles  = ["Owner"]
   }
@@ -124,7 +124,7 @@ resource "azurerm_consumption_budget_resource_group" "monthly" {
   notification {
     enabled        = true
     operator       = "GreaterThan"
-    threshold      = 100
+    threshold      = 92 # ~$55: stop load sessions
     threshold_type = "Actual"
     contact_roles  = ["Owner"]
   }
