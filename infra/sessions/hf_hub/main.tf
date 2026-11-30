@@ -40,8 +40,8 @@ variable "duration_min" {
 
 variable "throughput_units" {
   type        = number
-  default     = 2
-  description = "Standard TUs: 1 MB/s or 1000 events/s in, 2 MB/s out each. 5k tier = ~500 records/s, ~0.3 MB/s gzip in; out x2 consumers."
+  default     = 3
+  description = "Standard TUs: 1 MB/s or 1000 events/s in, 2 MB/s out each. 5k tier = ~500 records/s, ~1.05 MB/s in (uncompressed: Standard rejects compressed Kafka batches), ~2.1 MB/s out to two consumers."
 }
 
 variable "generator_image" {

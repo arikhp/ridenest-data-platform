@@ -3,7 +3,7 @@
 select
     vehicle_id,
     time_slice(reading_ts_utc, 1, 'minute')          as minute_utc,
-    any_value(home_zone_id)                          as home_zone_id,
+    max(home_zone_id)                                as home_zone_id, -- constant per vehicle; any_value is not allowed in incremental Dynamic Tables
     count(*)                                         as readings,
     count_if(status = 'riding')                      as riding_seconds,
     max_by(lat, reading_ts_utc)                      as lat,

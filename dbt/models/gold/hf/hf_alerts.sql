@@ -27,7 +27,7 @@ hits as (
 
 select
     alert_type,
-    any_value(severity)                  as severity,
+    max(severity)                        as severity, -- constant per alert type (any_value: not allowed in Dynamic Tables)
     vehicle_id,
     minute_utc,
     min(reading_ts_utc)                  as first_seen_utc,

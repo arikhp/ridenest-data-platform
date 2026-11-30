@@ -241,7 +241,7 @@ def kafka_producer():
             "sasl.mechanism": "PLAIN",
             "sasl.username": "$ConnectionString",
             "sasl.password": conn,
-            "compression.type": "gzip",
+            "compression.type": "none",  # Event Hubs Standard rejects compressed batches (UNSUPPORTED_FOR_MESSAGE_FORMAT)
             "linger.ms": 100,
             "batch.size": 512_000,
             "acks": "1",
@@ -287,12 +287,13 @@ def main() -> int:
 
     signal.signal(signal.SIGTERM, _stop)
     signal.signal(signal.SIGINT, _stop)
-    errors = 0
+    errors, last_error = 0, ""
 
     def on_delivery(err, _msg):
-        nonlocal errors
+        nonlocal errors, last_error
         if err is not None:
             errors += 1
+            last_error = str(err)
 
     print(f"producing {len(fleet)} vehicles -> {args.topic} (~{len(fleet)} readings/s)", flush=True)
     t, sent, readings, lag_max, t_log = now + 1, 0, 0, 0.0, time.time()
@@ -322,7 +323,7 @@ def main() -> int:
         if time.time() - t_log >= 60:
             print(
                 f"{datetime.now(timezone.utc):%H:%M:%S} sent {sent} uploads / {readings} readings in the last minute, "
-                f"max lag {lag_max:.1f}s, delivery errors {errors}, queue {len(producer)}",
+                f"max lag {lag_max:.1f}s, delivery errors {errors}{f' ({last_error})' if errors else ''}, queue {len(producer)}",
                 flush=True,
             )
             sent = readings = errors = 0
