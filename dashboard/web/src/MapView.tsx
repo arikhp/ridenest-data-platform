@@ -5,6 +5,7 @@ import type { City } from "./api";
 import { Segmented } from "./components";
 import { dayLong, num } from "./format";
 import { bounds, CITY_CENTER, DEMAND_RAMP, demandStops, mapCityFor, nearCity, type MapCity, type Metric, STATUS_COLOR, STATUS_LABEL } from "./mapStyle";
+import { Icon } from "./icons";
 import { CITY_NAME } from "./theme";
 import { useApi } from "./useApi";
 
@@ -117,14 +118,14 @@ export default function MapView({ city, start, end }: { city: City; start: strin
     <div className="mapwrap">
       <div className="map-controls">
         {city === "ALL" && (
-          <Segmented label="Map city" value={mapCity} onChange={setMapCity}
+          <Segmented label="Map city" icon="pin" value={mapCity} onChange={setMapCity}
             options={(["TLV", "BER", "LIS"] as MapCity[]).map((c) => ({ value: c, label: CITY_NAME[c] }))} />
         )}
         <label className="toggle"><input type="checkbox" checked={showDemand} onChange={(e) => setShowDemand(e.target.checked)} />
-          <span>Trip demand</span><em>{demand.data ? `${num(demand.data.geojson.features.length)} areas` : "…"}</em></label>
+          <Icon name="layers" size={16} /><span>Trip demand</span><em>{demand.data ? `${num(demand.data.geojson.features.length)} areas` : "…"}</em></label>
         <label className="toggle"><input type="checkbox" checked={showVehicles} onChange={(e) => setShowVehicles(e.target.checked)} />
-          <span>Live vehicles</span><em>{vehicles.data ? num(vehicleFc.features.length) : "…"}</em></label>
-        {showDemand && <Segmented label="Demand metric" value={metric} onChange={setMetric}
+          <Icon name="scooter" size={16} /><span>Live vehicles</span><em>{vehicles.data ? num(vehicleFc.features.length) : "…"}</em></label>
+        {showDemand && <Segmented label="Demand metric" icon="route" value={metric} onChange={setMetric}
           options={[{ value: "starts", label: "Trip starts" }, { value: "ends", label: "Trip ends" }]} />}
       </div>
       <div className="map" ref={el} role="region" aria-label={`Map of ${CITY_NAME[mapCity]}`} />
