@@ -31,8 +31,8 @@ variable "github_repo" {
 
 variable "monthly_budget_usd" {
   type        = number
-  default     = 25
-  description = "Alerts at 60% (~$15) and 100% actual, and at 100% forecasted."
+  default     = 60
+  description = "Matches the remaining Azure credit (2026-11-30). Alerts at 66% (~$40) and 92% (~$55) actual, and at 100% forecasted."
 }
 
 variable "github_owner_id" {
