@@ -7,7 +7,8 @@ import { describe, STATUS_LABEL, worst } from "./freshness";
 import { CITY_COLOR, CITY_NAME } from "./theme";
 import { useApi } from "./useApi";
 import { LogoMark } from "./Logo";
-import Sidebar, { Icon } from "./Sidebar";
+import { Icon, type IconName } from "./icons";
+import Sidebar from "./Sidebar";
 import Welcome, { firstName } from "./Welcome";
 
 type Preset = "7" | "30" | "90" | "365";
@@ -79,40 +80,41 @@ export default function App() {
             {env && env !== "prod" && <span className={`env env-${env}`}>{env}</span>}
           </div>
           <div className="topbar-right">
-            {userName && <span className="welcome-line">Welcome, <strong>{firstName(userName) || userName}</strong></span>}
+            {userName && <span className="welcome-line"><Icon name="user" size={17} />Welcome, <strong>{firstName(userName) || userName}</strong></span>}
             <span className="divider" aria-hidden />
-            <span className="today">{today}</span>
+            <span className="today"><Icon name="calendar" size={17} />{today}</span>
           </div>
         </header>
 
         <div className="page">
           <div className="filters">
-            <Segmented label="Period" value={preset} options={PRESETS} onChange={setPreset} />
-            <Segmented label="City" value={city} options={CITIES} onChange={setCity} />
-            <span className="period">{periodLabel}</span>
-            {fresh.data && (
-              <Badge status={overall} title={fresh.data.sources.map(describe).join("\n")}>
-                {STATUS_LABEL[overall]} · data through {dayLong(fresh.data.last_day)}
-              </Badge>
-            )}
+            <Segmented label="Period" icon="calendar" value={preset} options={PRESETS} onChange={setPreset} />
+            <Segmented label="City" icon="pin" value={city} options={CITIES} onChange={setCity} />
+            <span className="period">
+              {fresh.data && (
+                <Badge status={overall} icon="database" title={fresh.data.sources.map(describe).join("\n")}>
+                  {STATUS_LABEL[overall]} · data through {dayLong(fresh.data.last_day)}
+                </Badge>
+              )}
+            </span>
           </div>
 
           <section id="overview" className="kpis">
-            <Kpi icon={<Icon name="revenue" size={18} />} label="Collected revenue" value={eurCompact(cur?.collected_eur)} delta={change(cur?.collected_eur, prior?.collected_eur)} caption={vsLabel} />
-            <Kpi icon={<Icon name="map" size={18} />} label="Trips" value={num(cur?.trips)} delta={change(cur?.trips, prior?.trips)} caption={vsLabel} />
+            <Kpi icon={<Icon name="money" size={18} />} label="Collected revenue" value={eurCompact(cur?.collected_eur)} delta={change(cur?.collected_eur, prior?.collected_eur)} caption={vsLabel} />
+            <Kpi icon={<Icon name="route" size={18} />} label="Trips" value={num(cur?.trips)} delta={change(cur?.trips, prior?.trips)} caption={vsLabel} />
             <Kpi icon={<Icon name="riders" size={18} />} label="Active riders / day" value={num(cur?.avg_daily_active_riders)} delta={change(cur?.avg_daily_active_riders, prior?.avg_daily_active_riders)} caption={vsLabel} />
             <Kpi icon={<Icon name="tag" size={18} />} label="Average fare" value={eur(cur?.avg_fare_eur)} delta={change(cur?.avg_fare_eur, prior?.avg_fare_eur)} caption={vsLabel} />
             <Kpi icon={<Icon name="check" size={18} />} label="Collection rate" value={pct(cur?.collection_rate)} delta={change(cur?.collection_rate, prior?.collection_rate)} caption="Collected ÷ gross fares" />
-            <Kpi icon={<Icon name="fleet" size={18} />} label="Trips per vehicle / day" value={dec1(cur?.trips_per_deployable_vehicle)} delta={change(cur?.trips_per_deployable_vehicle, prior?.trips_per_deployable_vehicle)} caption="Per deployable vehicle" />
+            <Kpi icon={<Icon name="scooter" size={18} />} label="Trips per vehicle / day" value={dec1(cur?.trips_per_deployable_vehicle)} delta={change(cur?.trips_per_deployable_vehicle, prior?.trips_per_deployable_vehicle)} caption="Per deployable vehicle" />
           </section>
 
           <div className="grid g-2-1">
-            <Card title="Daily revenue trend" subtitle={`${CITY_NAME[city]} · ${periodLabel}`}>
+            <Card title="Daily revenue trend" icon="revenue" subtitle={`${CITY_NAME[city]} · ${periodLabel}`}>
               <State loading={daily.loading} error={daily.error} empty={!daily.data?.rows.length}>
                 <DailyTrend rows={daily.data?.rows ?? []} />
               </State>
             </Card>
-            <Card title="Revenue by city" subtitle={`Share of collected revenue · ${periodLabel}`}>
+            <Card title="Revenue by city" icon="pie" subtitle={`Share of collected revenue · ${periodLabel}`}>
               <State loading={byCity.loading} error={byCity.error} empty={!byCity.data?.rows.length}>
                 <CityShare rows={byCity.data?.rows ?? []} />
               </State>
@@ -121,11 +123,11 @@ export default function App() {
 
           <Card
             id="live"
-            title="Right now"
+            title="Right now" icon="live"
             subtitle="Live fleet status and weather, refreshed every 10 minutes"
             className="live"
             right={fresh.data && (stream.length
-              ? <Badge status={worst(stream.map((s) => s.status))}>Updated {ago(liveAge)}</Badge>
+              ? <Badge status={worst(stream.map((s) => s.status))} icon="clock">Updated {ago(liveAge)}</Badge>
               : <Badge status="missing">No live data</Badge>)}
           >
             <State loading={live.loading} error={live.error} empty={!live.data} height={120}>
@@ -137,14 +139,14 @@ export default function App() {
                     <div className="live-city" key={c} style={{ borderTopColor: CITY_COLOR[c] }}>
                       <div className="live-head">
                         <strong>{CITY_NAME[c]}</strong>
-                        {w ? <span className="weather">{w.temperature_c.toFixed(0)}°C · {w.weather_group}{w.precipitation_mm > 0 ? ` · ${w.precipitation_mm} mm` : ""}</span> : <span className="weather muted">no weather</span>}
+                        {w ? <span className="weather"><Icon name={WEATHER_ICON[w.weather_group] ?? "cloud"} size={18} />{w.temperature_c.toFixed(0)}°C · {w.weather_group[0]?.toUpperCase()}{w.weather_group.slice(1)}{w.precipitation_mm > 0 ? ` · ${w.precipitation_mm} mm` : ""}</span> : <span className="weather muted">no weather</span>}
                       </div>
                       {f ? (
                         <div className="live-stats">
-                          <div><span className="big">{num(f.vehicles_in_ride)}</span><span>in a ride</span></div>
-                          <div><span className="big">{num(f.vehicles_available)}</span><span>available</span></div>
-                          <div><span className={`big ${f.vehicles_low_battery / Math.max(f.vehicles_reporting, 1) > 0.15 ? "warn-text" : ""}`}>{num(f.vehicles_low_battery)}</span><span>battery &lt; 20%</span></div>
-                          <div><span className="big">{dec1(f.avg_battery_pct)}%</span><span>avg battery</span></div>
+                          <Stat icon="ride" tone="blue" value={num(f.vehicles_in_ride)} label="in a ride" />
+                          <Stat icon="parking" tone="green" value={num(f.vehicles_available)} label="available" />
+                          <Stat icon="batteryLow" tone={f.vehicles_low_battery / Math.max(f.vehicles_reporting, 1) > 0.15 ? "warn" : "amber"} value={num(f.vehicles_low_battery)} label="battery < 20%" />
+                          <Stat icon="battery" tone="teal" value={`${dec1(f.avg_battery_pct)}%`} label="avg battery" />
                         </div>
                       ) : (
                         <p className="muted small">No vehicle readings in the last 2 hours.</p>
@@ -156,7 +158,7 @@ export default function App() {
             </State>
           </Card>
 
-          <Card id="map" title="Map" subtitle="Where trips start and end over the selected period, and where every vehicle is right now" className="map-card">
+          <Card id="map" title="Map" icon="pin" subtitle="Where trips start and end over the selected period, and where every vehicle is right now" className="map-card">
             {params ? (
               <Suspense fallback={<div className="state skeleton" style={{ minHeight: 460 }} />}>
                 <MapView city={city} start={params.start} end={params.end} />
@@ -165,12 +167,12 @@ export default function App() {
           </Card>
 
           <div id="revenue" className="grid g-1-1">
-            <Card title="Monthly revenue" subtitle="Last 13 months · lighter bars are partial months">
+            <Card title="Monthly revenue" icon="bars" subtitle="Last 13 months · lighter bars are partial months">
               <State loading={monthly.loading} error={monthly.error} empty={!monthly.data?.rows.length}>
                 <MonthlyRevenue rows={monthly.data?.rows ?? []} />
               </State>
             </Card>
-            <Card title="Top start zones" subtitle={`By trips · ${periodLabel}`}>
+            <Card title="Top start zones" icon="trophy" subtitle={`By trips · ${periodLabel}`}>
               <State loading={zones.loading} error={zones.error} empty={!zones.data?.rows.length}>
                 <ZonesTable rows={zones.data?.rows ?? []} />
               </State>
@@ -178,30 +180,41 @@ export default function App() {
           </div>
 
           <div id="fleet" className="grid g-1-1">
-            <Card title="Fleet efficiency" subtitle="Trips per deployable vehicle and share of the day on a trip">
+            <Card title="Fleet efficiency" icon="scooter" subtitle="Trips per deployable vehicle and share of the day on a trip">
               <State loading={fleet.loading} error={fleet.error} empty={!fleet.data?.rows.length}>
                 <FleetEfficiency rows={fleet.data?.rows ?? []} />
               </State>
             </Card>
-            <Card title="Maintenance cost by issue" subtitle="Months in the selected period">
+            <Card title="Maintenance cost by issue" icon="wrench" subtitle="Months in the selected period">
               <State loading={maint.loading} error={maint.error} empty={!maint.data?.rows.length}>
                 <MaintenanceByIssue rows={maint.data?.rows ?? []} />
               </State>
             </Card>
           </div>
 
-          <Card id="riders" title="Rider retention" subtitle="Share of each monthly cohort riding again, months 0–6">
+          <Card id="riders" title="Rider retention" icon="repeat" subtitle="Share of each monthly cohort riding again, months 0–6">
             <State loading={retention.loading} error={retention.error} empty={!retention.data?.rows.length} height={200} emptyText="Not enough history yet: retention needs at least one full cohort month after the first month of data.">
               <RetentionCurves rows={retention.data?.rows ?? []} />
             </State>
           </Card>
 
           <footer className="foot">
-            Data: Snowflake GOLD (dbt), refreshed nightly; live fleet and weather from the 10-minute API ingestion.
+            <Icon name="database" size={14} /> Data: Snowflake GOLD (dbt), refreshed nightly; live fleet and weather from the 10-minute API ingestion.
             {fresh.data && <> History {dayLong(fresh.data.first_day)} – {dayLong(fresh.data.last_day)}.</>}
           </footer>
         </div>
       </div>
+    </div>
+  );
+}
+
+const WEATHER_ICON: Record<string, IconName> = { clear: "sun", cloudy: "cloud", fog: "fog", rain: "rain", snow: "snow", storm: "storm", other: "cloud" };
+
+function Stat({ icon, tone, value, label }: { icon: IconName; tone: string; value: string; label: string }) {
+  return (
+    <div className="stat">
+      <span className={`stat-icon tone-${tone}`} aria-hidden><Icon name={icon} size={17} /></span>
+      <div><span className={`big ${tone === "warn" ? "warn-text" : ""}`}>{value}</span><span>{label}</span></div>
     </div>
   );
 }
@@ -215,7 +228,7 @@ function CityShare({ rows }: { rows: CityRevenueRow[] }) {
         const share = r.collected_eur / total;
         return (
           <div className="share-row" key={r.city_code}>
-            <div className="share-head"><strong>{CITY_NAME[r.city_code] ?? r.city_code}</strong><span>{eurCompact(r.collected_eur)} · {num(r.trips)} trips</span></div>
+            <div className="share-head"><strong><Icon name="pin" size={15} />{CITY_NAME[r.city_code] ?? r.city_code}</strong><span>{eurCompact(r.collected_eur)} · {num(r.trips)} trips</span></div>
             <div className="share-track">
               <div className="share-fill" style={{ width: `${Math.max(share * 100, 12)}%`, background: CITY_COLOR[r.city_code] }}>
                 <span>{pct(share, 0)}</span>
@@ -232,10 +245,11 @@ function ZonesTable({ rows }: { rows: ZoneRow[] }) {
   const max = Math.max(...rows.map((r) => r.trips), 1);
   return (
     <table className="zones">
-      <thead><tr><th>Zone</th><th className="r">Trips</th><th className="r">Revenue</th></tr></thead>
+      <thead><tr><th>#</th><th>Zone</th><th className="r"><Icon name="route" size={14} /> Trips</th><th className="r"><Icon name="money" size={14} /> Revenue</th></tr></thead>
       <tbody>
-        {rows.map((r) => (
+        {rows.map((r, i) => (
           <tr key={r.zone_id}>
+            <td className="rank"><span className={i < 3 ? `medal m${i + 1}` : ""}>{i + 1}</span></td>
             <td>
               <div className="zone-name"><i style={{ background: CITY_COLOR[r.city_code] }} />{r.zone_name}<span className="muted"> · {CITY_NAME[r.city_code] ?? r.city_code}</span></div>
               <div className="bar"><span style={{ width: `${(r.trips / max) * 100}%`, background: CITY_COLOR[r.city_code] }} /></div>

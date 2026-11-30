@@ -1,11 +1,13 @@
 import type { ReactNode } from "react";
 import type { Status } from "./api";
+import { Icon, type IconName } from "./icons";
 
-export function Card({ title, subtitle, children, className = "", right, id }: { title: string; subtitle?: string; children: ReactNode; className?: string; right?: ReactNode; id?: string }) {
+export function Card({ title, subtitle, children, className = "", right, id, icon }: { title: string; subtitle?: string; children: ReactNode; className?: string; right?: ReactNode; id?: string; icon?: IconName }) {
   return (
     <section className={`card ${className}`} id={id}>
       <header className="card-head">
-        <div>
+        {icon && <span className="card-icon" aria-hidden><Icon name={icon} size={20} /></span>}
+        <div className="card-titles">
           <h2>{title}</h2>
           {subtitle && <p className="sub">{subtitle}</p>}
         </div>
@@ -31,8 +33,8 @@ export function Kpi({ label, value, delta, caption, icon, invert = false }: { la
   );
 }
 
-export function Badge({ status, children, title }: { status: Status; children: ReactNode; title?: string }) {
-  return <span className={`badge ${status}`} title={title}><i />{children}</span>;
+export function Badge({ status, children, title, icon }: { status: Status; children: ReactNode; title?: string; icon?: IconName }) {
+  return <span className={`badge ${status}`} title={title}><i />{icon && <Icon name={icon} size={15} />}{children}</span>;
 }
 
 export function State({ loading, error, empty, children, height = 260, emptyText = "No data for this selection yet." }: { loading: boolean; error: string | null; empty?: boolean; children: ReactNode; height?: number; emptyText?: string }) {
@@ -42,9 +44,10 @@ export function State({ loading, error, empty, children, height = 260, emptyText
   return <>{children}</>;
 }
 
-export function Segmented<T extends string>({ value, options, onChange, label }: { value: T; options: { value: T; label: string }[]; onChange: (v: T) => void; label: string }) {
+export function Segmented<T extends string>({ value, options, onChange, label, icon }: { value: T; options: { value: T; label: string }[]; onChange: (v: T) => void; label: string; icon?: IconName }) {
   return (
     <div className="segmented" role="radiogroup" aria-label={label}>
+      {icon && <span className="seg-icon" aria-hidden><Icon name={icon} size={16} /></span>}
       {options.map((o) => (
         <button key={o.value} role="radio" aria-checked={value === o.value} className={value === o.value ? "on" : ""} onClick={() => onChange(o.value)}>
           {o.label}
