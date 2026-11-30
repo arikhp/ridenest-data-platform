@@ -85,7 +85,7 @@ h2 { font-size: 17px; }
 .badge.stale i, .badge.missing i { background: var(--stale); box-shadow: 0 0 0 3px color-mix(in srgb, var(--stale) 20%, transparent); }
 
 .filters { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
-.period { color: var(--muted); font-size: 13px; margin-left: auto; }
+.period { color: var(--muted); font-size: 13px; margin-left: auto; display: inline-flex; align-items: center; gap: 10px; }
 .segmented { display: inline-flex; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 4px; gap: 2px; box-shadow: var(--shadow); }
 .segmented button { border: 0; background: transparent; color: var(--muted); font: inherit; font-size: 13px; padding: 7px 13px; border-radius: 8px; cursor: pointer; }
 .segmented button:hover { color: var(--text); background: var(--hover); }
@@ -108,7 +108,9 @@ h2 { font-size: 17px; }
 .kpi-caption { color: var(--muted); font-size: 13.5px; }
 
 .card { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; box-shadow: var(--shadow); min-width: 0; }
-.card-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; padding: 20px 24px 8px; }
+.card-head { display: flex; align-items: flex-start; gap: 12px; padding: 20px 24px 8px; }
+.card-titles { flex: 1; min-width: 0; }
+.card-icon { flex: none; width: 38px; height: 38px; border-radius: 11px; display: grid; place-items: center; color: var(--primary); background: var(--primary-tint); }
 .card-body { padding: 8px 18px 18px; }
 
 .grid { display: grid; gap: 22px; }
@@ -127,8 +129,8 @@ h2 { font-size: 17px; }
 .live-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; padding: 2px 4px 4px; }
 .live-city { border: 1px solid var(--border); border-top: 3px solid var(--primary); border-radius: 10px; padding: 10px 12px; }
 .live-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin-bottom: 8px; }
-.weather { font-size: 12.5px; color: var(--muted); text-transform: capitalize; }
-.live-stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.weather { font-size: 12.5px; color: var(--muted); }
+.live-stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 10px; }
 .live-stats div { display: flex; flex-direction: column; }
 .live-stats span:last-child { color: var(--muted); font-size: 11.5px; }
 .big { font-size: 20px; font-weight: 650; font-variant-numeric: tabular-nums; }
@@ -216,3 +218,33 @@ h2 { font-size: 17px; }
 .logo-mark { flex: none; display: block; }
 .wordmark { font-weight: 750; letter-spacing: -0.02em; }
 .wordmark span { color: var(--primary); }
+
+/* ---- icons ---- */
+svg { flex: none; }
+.seg-icon { display: grid; place-items: center; color: var(--muted); padding: 0 6px 0 8px; }
+.badge svg { color: var(--muted); margin-left: -2px; }
+.welcome-line, .today { display: inline-flex; align-items: center; gap: 7px; }
+.welcome-line svg, .today svg { color: var(--muted); }
+.welcome-line strong { margin-left: -3px; }
+.toggle svg { color: var(--muted); }
+.weather { display: inline-flex; align-items: center; gap: 6px; }
+.weather svg { color: var(--primary); }
+.live-stats .stat { display: flex; flex-direction: row; align-items: center; gap: 10px; }
+.live-stats .stat > div { display: flex; flex-direction: column; }
+.live-stats .stat > div span:last-child { color: var(--muted); font-size: 11.5px; }
+.stat-icon { width: 32px; height: 32px; border-radius: 9px; display: grid; place-items: center; }
+.tone-blue { color: #2563eb; background: #e8f0fe; }
+.tone-green { color: #16a34a; background: #e7f6ec; }
+.tone-amber { color: #d97706; background: #fdf3e2; }
+.tone-warn { color: #dc2626; background: #fdecec; }
+.tone-teal { color: #0d9488; background: #e2f6f3; }
+:root[data-theme="dark"] .stat-icon { background: rgba(255, 255, 255, 0.06); }
+.share-head strong { display: inline-flex; align-items: center; gap: 6px; }
+.share-head strong svg { color: var(--muted); }
+.zones th svg { vertical-align: -2px; color: var(--muted); }
+.zones td.rank { width: 34px; color: var(--muted); font-weight: 600; }
+.medal { display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; font-size: 12px; color: #fff; }
+.medal.m1 { background: #f5b301; }
+.medal.m2 { background: #a8b3c2; }
+.medal.m3 { background: #d08a4e; }
+.foot { display: flex; justify-content: center; align-items: center; gap: 6px; flex-wrap: wrap; }
