@@ -5,6 +5,8 @@ it passes the user as X-MS-CLIENT-PRINCIPAL-NAME. /api/health is the only path o
 tests) and returns no business data.
 """
 
+import base64
+import binascii
 import json
 import logging
 from datetime import date, timedelta
@@ -110,9 +112,27 @@ def health(db: Db):
     }
 
 
+def display_name(principal_b64: str | None) -> str | None:
+    """The `name` claim from Easy Auth's X-MS-CLIENT-PRINCIPAL (base64 JSON); None if absent or malformed."""
+    if not principal_b64:
+        return None
+    try:
+        claims = json.loads(base64.b64decode(principal_b64)).get("claims", [])
+    except (ValueError, binascii.Error, AttributeError):
+        return None
+    for c in claims if isinstance(claims, list) else []:
+        if isinstance(c, dict) and c.get("typ") == "name" and isinstance(c.get("val"), str) and c["val"].strip():
+            return c["val"].strip()[:100]
+    return None
+
+
 @app.get("/api/me")
 def me(request: Request):
-    return {"name": request.headers.get("x-ms-client-principal-name"), "env": settings.env}
+    return {
+        "name": request.headers.get("x-ms-client-principal-name"),
+        "display_name": display_name(request.headers.get("x-ms-client-principal")),
+        "env": settings.env,
+    }
 
 
 @app.get("/api/freshness")

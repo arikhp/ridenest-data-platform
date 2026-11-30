@@ -69,6 +69,20 @@ def test_top_zones_limit_is_bounded(client):
 def test_me_reads_the_signed_in_user_header(client):
     r = client.get("/api/me", headers={"X-MS-CLIENT-PRINCIPAL-NAME": "ceo@ridenest.example"})
     assert r.json()["name"] == "ceo@ridenest.example"
+    assert r.json()["display_name"] is None
+
+
+def test_me_reads_the_display_name_claim(client):
+    import base64
+    import json
+
+    principal = {
+        "auth_typ": "aad",
+        "claims": [{"typ": "preferred_username", "val": "dana@x"}, {"typ": "name", "val": "Dana Levi"}],
+    }
+    hdr = base64.b64encode(json.dumps(principal).encode()).decode()
+    assert client.get("/api/me", headers={"X-MS-CLIENT-PRINCIPAL": hdr}).json()["display_name"] == "Dana Levi"
+    assert client.get("/api/me", headers={"X-MS-CLIENT-PRINCIPAL": "not base64!"}).json()["display_name"] is None
 
 
 def test_internal_errors_do_not_leak_details(client, db):

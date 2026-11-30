@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bounds, demandStops, mapCityFor } from "./mapStyle";
+import { bounds, demandStops, mapCityFor, nearCity } from "./mapStyle";
 
 describe("map helpers", () => {
   it("builds increasing colour stops from the busiest hexagon", () => {
@@ -14,5 +14,14 @@ describe("map helpers", () => {
   it("follows the page's city filter, keeps its own choice on All", () => {
     expect(mapCityFor("BER", "TLV")).toBe("BER");
     expect(mapCityFor("ALL", "LIS")).toBe("LIS");
+  });
+});
+
+describe("nearCity", () => {
+  it("drops coordinates of another city (stale data while the new city loads)", () => {
+    const tlv: [number, number] = [34.78, 32.08];
+    const ber: [number, number] = [13.41, 52.52];
+    expect(nearCity([tlv, ber], "BER")).toEqual([ber]);
+    expect(nearCity([tlv], "LIS")).toEqual([]);
   });
 });

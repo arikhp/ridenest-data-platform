@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { City } from "./api";
 import { Segmented } from "./components";
 import { dayLong, num } from "./format";
-import { bounds, CITY_CENTER, DEMAND_RAMP, demandStops, mapCityFor, type MapCity, type Metric, STATUS_COLOR, STATUS_LABEL } from "./mapStyle";
+import { bounds, CITY_CENTER, DEMAND_RAMP, demandStops, mapCityFor, nearCity, type MapCity, type Metric, STATUS_COLOR, STATUS_LABEL } from "./mapStyle";
 import { CITY_NAME } from "./theme";
 import { useApi } from "./useApi";
 
@@ -86,21 +86,25 @@ export default function MapView({ city, start, end }: { city: City; start: strin
     m.setLayoutProperty("vehicles", "visibility", showVehicles ? "visible" : "none");
   }, [ready, demandFc, vehicleFc, metric, maxDemand, showDemand, showVehicles]);
 
-  // Frame the city whenever it changes (and once its data arrives).
-  const framed = useRef<string>("");
+  // Frame the city whenever it changes: fly to its centre at once, then fit to its data when that arrives.
+  // Data from the previous city stays on screen until the new response lands, so it is filtered out by distance.
+  const framed = useRef<{ city: MapCity | null; fitted: boolean }>({ city: null, fitted: false });
   useEffect(() => {
     const m = map.current;
     if (!ready || !m) return;
-    const coords: [number, number][] = [
+    if (framed.current.city !== mapCity) {
+      framed.current = { city: mapCity, fitted: false };
+      m.flyTo({ center: CITY_CENTER[mapCity], zoom: 12, duration: 700 });
+    }
+    if (framed.current.fitted) return;
+    const coords = nearCity([
       ...demandFc.features.flatMap((f) => (f.geometry as GeoJSON.Polygon).coordinates[0] as [number, number][]),
       ...vehicleFc.features.map((f) => (f.geometry as GeoJSON.Point).coordinates as [number, number]),
-    ];
-    const key = `${mapCity}:${coords.length > 0}`;
-    if (framed.current === key) return;
-    framed.current = key;
+    ], mapCity);
     const b = bounds(coords);
-    if (b) m.fitBounds(b, { padding: 36, maxZoom: 14, duration: 600 });
-    else m.flyTo({ center: CITY_CENTER[mapCity], zoom: 12, duration: 600 });
+    if (!b) return;
+    framed.current.fitted = true;
+    m.fitBounds(b, { padding: 36, maxZoom: 14, duration: 700 });
   }, [ready, mapCity, demandFc, vehicleFc]);
 
   const counts = useMemo(() => {
