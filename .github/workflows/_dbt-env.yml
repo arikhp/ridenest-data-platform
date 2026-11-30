@@ -30,6 +30,11 @@ jobs:
     name: dbt ${{ inputs.command }} ${{ inputs.target }}
     runs-on: ubuntu-latest
     environment: ${{ inputs.environment }}
+    # One deploy per environment at a time, across runs. A newer run queues behind it; if several queue, only
+    # the newest waits (GitHub replaces the older pending one). Never cancel a running deploy.
+    concurrency:
+      group: ${{ inputs.environment != '' && format('dbt-deploy-{0}', inputs.environment) || format('dbt-{0}-{1}', inputs.target, github.run_id) }}
+      cancel-in-progress: false
     defaults:
       run:
         working-directory: dbt

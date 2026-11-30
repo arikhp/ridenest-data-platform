@@ -26,6 +26,11 @@ jobs:
     name: deploy ${{ inputs.env }}
     runs-on: ubuntu-latest
     environment: ${{ inputs.environment }}
+    # One deploy per environment at a time, across runs. A newer run queues behind it; if several queue, only
+    # the newest waits (GitHub replaces the older pending one). Never cancel a running deploy.
+    concurrency:
+      group: dashboard-deploy-${{ inputs.env }}
+      cancel-in-progress: false
     timeout-minutes: 30
     env:
       ENV: ${{ inputs.env }}

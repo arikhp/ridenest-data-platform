@@ -155,6 +155,11 @@ Repo: https://github.com/arikhp/ridenest-data-platform — `main` is protected (
 | Merge to `main` (functions/generator changes) | deploy both Function Apps + smoke test (mock API → backfill one window → file in bronze → Snowpipe rows) **dev** → **preprod** → **prod** after approval |
 | Pull request (dashboard workflow) | `ruff` + `pytest` (API), typecheck + `vitest` + build (React), `docker build` |
 | Merge to `main` (dashboard changes) | one image → `ghcr.io/arikhp/ridenest-dashboard:<sha>` → deploy + smoke test (health, Snowflake, freshness, sign-in enforced; rollback on failure) **dev** → **preprod** → **prod** after approval; preprod/prod only when listed in `DASHBOARD_ENVS` |
+
+**Locks:** deploys lock per environment, not per run (`infra-apply-<env>`, `dbt-deploy-<env>`, `functions-deploy-<env>`,
+`dashboard-deploy-<env>`). A run waiting for prod approval only holds the prod lock, so later merges still reach dev and
+preprod. If several runs queue for prod, only the newest waits; older pending ones are cancelled by GitHub. The shared
+dashboard Container Apps environment (`infra/shared/dashboard`) is applied only by the first env in `DASHBOARD_ENVS`.
 | Manual | `api-backfill.yml` (re-pull a range, any env), `history-reload.yml` (regenerate all batch history of one env), `streaming-health.yml` (hourly on prod) |
 
 dbt jobs read the env's dbt key from **that env's** Key Vault via OIDC, so no Snowflake dbt key is stored in GitHub
