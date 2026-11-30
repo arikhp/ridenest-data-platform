@@ -235,6 +235,37 @@ def map_vehicles(db: Db, map_city: Annotated[MapCity, Query(alias="map_city")]):
     return {"city": map_city, "geojson": {"type": "FeatureCollection", "features": features}}
 
 
+@app.get("/api/safety")
+def safety(db: Db):
+    """Live safety header, per-minute trend and alert feed (Tel Aviv, 1 Hz stream). `live` is null before the first session."""
+    ttl = settings.live_cache_ttl_s
+    rows = run(db, q.SAFETY_LIVE, ttl=ttl)
+    live = rows[0] if rows and rows[0].get("as_of_utc") else None
+    return {
+        "live": live,
+        "trend": run(db, q.SAFETY_TREND, ttl=ttl) if live else [],
+        "alerts": run(db, q.SAFETY_ALERTS, ttl=ttl) if live else [],
+    }
+
+
+@app.get("/api/safety/positions")
+def safety_positions(db: Db):
+    rows = run(db, q.SAFETY_POSITIONS, ttl=settings.live_cache_ttl_s)
+    features = [
+        _feature(
+            {"type": "Point", "coordinates": [r["lon"], r["lat"]]},
+            id=r["vehicle_id"],
+            status=r["status"],
+            locked=bool(r["is_locked"]),
+            battery=r["battery_pct"],
+            speed=r["max_speed_kmh"],
+            alert=r["alert_type"],
+        )
+        for r in rows
+    ]
+    return {"geojson": {"type": "FeatureCollection", "features": features}}
+
+
 # ---- React build (dashboard/web/dist), with SPA fallback ----
 if (settings.static_dir / "index.html").exists():
     app.mount("/assets", StaticFiles(directory=settings.static_dir / "assets"), name="assets")

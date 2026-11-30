@@ -18,6 +18,11 @@ export interface FleetLiveRow { city_code: City; vehicles_reporting: number; veh
 export interface WeatherLiveRow { city_code: Exclude<City, "ALL">; observed_at_utc: string; temperature_c: number; precipitation_mm: number; wind_kmh: number; weather_group: string }
 export interface Live { fleet: FleetLiveRow[]; weather: WeatherLiveRow[] }
 export interface Me { name: string | null; display_name: string | null; env: string }
+export type AlertType = "crash" | "theft" | "tayelet_speed" | "battery_pack";
+export interface SafetyLive { as_of_utc: string; is_live: boolean; vehicles_reporting: number; vehicles_riding: number; avg_riding_speed_kmh: number | null; readings_last_minute: number; crashes_60m: number; thefts_60m: number; tayelet_speeding_60m: number; battery_pack_60m: number }
+export interface SafetyTrendRow { minute_utc: string; vehicles_reporting: number; vehicles_riding: number; readings: number; avg_riding_speed_kmh: number | null }
+export interface SafetyAlert { alert_type: AlertType; severity: "critical" | "high" | "medium" | "low"; vehicle_id: string; first_seen_utc: string; lat: number; lon: number; peak_value: number }
+export interface Safety { live: SafetyLive | null; trend: SafetyTrendRow[]; alerts: SafetyAlert[] }
 
 export class ApiError extends Error {
   constructor(public status: number, message: string) { super(message); }

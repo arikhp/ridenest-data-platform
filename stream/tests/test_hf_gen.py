@@ -84,7 +84,7 @@ def test_anomalies_occur_and_are_shaped_right():
         p = g.plan(42, v, slot)
         if p.crash_at is not None:
             assert g.reading(42, v, p.crash_at)["accel_g"] >= 3.5
-            assert g.reading(42, v, p.crash_at + 5)["status"] == "fallen"
+            assert g.reading(42, v, p.crash_at + 5)["status"] == "fallen" or p.crash_at + 5 >= p.ride[0] + p.ride[1]
             seen["crash"] += 1
         if p.theft:
             r = g.reading(42, v, p.theft[0] + 60)

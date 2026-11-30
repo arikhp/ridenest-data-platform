@@ -1,0 +1,52 @@
+version: 2
+
+# High-frequency telemetry (ScootTrack Live, Tel Aviv, 1 Hz). Filled only during load sessions (load-session.yml).
+# Dynamic Tables on WH_<ENV>_STREAM in dev/preprod/prod; views in PR CI schemas (macros/hf_stream.sql).
+models:
+  - name: hf_vehicle_minute
+    description: One row per vehicle and minute from the 1 Hz stream (position at the end of the minute, riding time, speed, motion, battery).
+    config: { meta: { domain: fleet } }
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments: { combination_of_columns: ["vehicle_id", "minute_utc"] }
+    columns:
+      - { name: vehicle_id, data_tests: [not_null] }
+      - { name: minute_utc, data_tests: [not_null] }
+      - { name: riding_seconds, description: "Readings with status riding (1 reading = 1 second)." }
+      - { name: max_cell_spread_v, description: "Largest cell voltage spread in the minute; >= 0.15 V flags a failing pack." }
+
+  - name: hf_hex_5min
+    description: Tel Aviv activity per H3 cell (resolution 9) and 5 minutes.
+    config: { meta: { domain: fleet } }
+    columns:
+      - { name: h3_cell, data_tests: [not_null] }
+      - { name: bucket_utc, data_tests: [not_null] }
+
+  - name: hf_alerts
+    description: "Safety and asset alerts, one per vehicle, type and minute: crash (>= 3 g), theft (moving while locked), tayelet_speed (> 15 km/h on the promenade), battery_pack (cell spread >= 0.15 V)."
+    config: { meta: { domain: fleet } }
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments: { combination_of_columns: ["alert_type", "vehicle_id", "minute_utc"] }
+    columns:
+      - name: alert_type
+        data_tests:
+          - accepted_values:
+              arguments: { values: ["crash", "theft", "tayelet_speed", "battery_pack"] }
+      - name: severity
+        data_tests:
+          - accepted_values:
+              arguments: { values: ["critical", "high", "medium", "low"] }
+
+  - name: exec_hf_live
+    description: "Dashboard 'Live safety' header: one row as of the newest minute of data (is_live = data from the last 3 minutes)."
+    config: { meta: { domain: fleet } }
+  - name: exec_hf_positions
+    description: Dashboard live map, every scooter at the newest minute with its most severe alert of the last 15 minutes.
+    config: { meta: { domain: fleet } }
+  - name: exec_hf_trend
+    description: Dashboard trend, fleet activity per minute over the hour before the newest minute.
+    config: { meta: { domain: fleet } }
+  - name: exec_hf_alerts_recent
+    description: Dashboard alert feed, the 200 most urgent alerts of the last 2 hours of data (severity, then newest).
+    config: { meta: { domain: fleet } }

@@ -31,6 +31,13 @@ sources:
       - name: raw_ref_pricing
         description: Static per-city pricing. All values arrive as strings.
         config: { freshness: null }
+      # ---- high-frequency telemetry, streamed during load sessions (Kafka connector v4 -> Snowpipe Streaming) ----
+      - name: raw_hf_telemetry
+        description: >
+          ScootTrack Live, Tel Aviv, 1 Hz: one row per 10-second device upload (RECORD_CONTENT.readings = 10 readings).
+          Filled only while a load session runs (load-session.yml), so it has no freshness expectation.
+        config:
+          freshness: null
       # ---- external APIs, loaded every 10 min by Snowpipe (functions/ingest -> bronze/raw/api_*) ----
       - name: raw_api_vehicle_telemetry
         description: >

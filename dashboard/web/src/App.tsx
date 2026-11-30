@@ -8,6 +8,7 @@ import { CITY_COLOR, CITY_NAME } from "./theme";
 import { useApi } from "./useApi";
 import { LogoMark } from "./Logo";
 import { Icon, type IconName } from "./icons";
+import Safety from "./Safety";
 import Sidebar from "./Sidebar";
 import Welcome, { firstName } from "./Welcome";
 
@@ -158,6 +159,8 @@ export default function App() {
             </State>
           </Card>
 
+          <Safety />
+
           <Card id="map" title="Map" icon="pin" subtitle="Where trips start and end over the selected period, and where every vehicle is right now" className="map-card">
             {params ? (
               <Suspense fallback={<div className="state skeleton" style={{ minHeight: 460 }} />}>
@@ -199,7 +202,7 @@ export default function App() {
           </Card>
 
           <footer className="foot">
-            <Icon name="database" size={14} /> Data: Snowflake GOLD (dbt), refreshed nightly; live fleet and weather from the 10-minute API ingestion.
+            <Icon name="database" size={14} /> Data: Snowflake GOLD (dbt), refreshed nightly; live fleet and weather from the 10-minute API ingestion; live safety from the 1 Hz Tel Aviv stream (load sessions).
             {fresh.data && <> History {dayLong(fresh.data.first_day)} – {dayLong(fresh.data.last_day)}.</>}
           </footer>
         </div>
