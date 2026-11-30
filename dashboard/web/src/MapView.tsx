@@ -27,7 +27,7 @@ export default function MapView({ city, start, end }: { city: City; start: strin
   useEffect(() => setMapCity((c) => mapCityFor(city, c)), [city]);
 
   const demand = useApi<DemandResp>("/api/map/demand", { map_city: mapCity, start, end });
-  const vehicles = useApi<VehiclesResp>("/api/map/vehicles", { map_city: mapCity }, 60_000);
+  const vehicles = useApi<VehiclesResp>("/api/map/vehicles", { map_city: mapCity }, 10 * 60_000);
   const demandFc = demand.data?.geojson ?? EMPTY;
   const vehicleFc = vehicles.data?.geojson ?? EMPTY;
   const maxDemand = useMemo(() => Math.max(0, ...(demand.data?.geojson.features ?? []).map((f) => f.properties[metric])), [demand.data, metric]);

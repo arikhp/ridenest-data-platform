@@ -122,7 +122,7 @@ module "snowflake" {
   bi_user = {
     password       = random_password.bi.result
     rsa_public_key = trimspace(replace(replace(tls_private_key.bi.public_key_pem, "-----BEGIN PUBLIC KEY-----", ""), "-----END PUBLIC KEY-----", ""))
-    credit_quota   = 1
+    credit_quota   = 3 # layout review on dev; 1 was used up by per-minute polling (2026-11-30)
   }
 }
 
