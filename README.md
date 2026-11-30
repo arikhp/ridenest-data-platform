@@ -24,6 +24,9 @@ Architecture diagram: see [docs/architecture.md](docs/architecture.md).
 | `functions/mock_api` | "ScootTrack" mock IoT vendor API (Azure Function): vehicle telemetry with API key, paging, 429s |
 | `functions/ingest` | 10-minute API pull (Azure Function): ScootTrack + Open-Meteo weather → `bronze/raw/api_*` |
 | `infra/modules/azure_env/api_ingest.tf`, `infra/modules/snowflake_env/streaming.tf` | Function Apps, Event Grid → queue; notification integration, BRONZE `RAW_API_*` tables, Snowpipes |
+| `dashboard/` | Executive dashboard: FastAPI (`api/`) + React (`web/`) in one container on Azure Container Apps |
+| `infra/shared/dashboard` | The ONE Container Apps environment (France Central, classic mode) shared by the dashboard apps of all stages (state key `shared-dashboard.tfstate`) |
+| `infra/modules/dashboard`, `infra/envs/<env>/dashboard` | Per stage: Container App, its identity, Entra sign-in (state key `<env>-dashboard.tfstate`) |
 
 ## Conventions
 - **All Azure resources live in one resource group, `rg-ridenest-ilc` (Israel Central).** Environments are
@@ -150,6 +153,8 @@ Repo: https://github.com/arikhp/ridenest-data-platform — `main` is protected (
 | Merge to `main` (dbt changes) | `dbt build` **dev** → **preprod** → **prod** after manual approval |
 | Pull request (functions workflow) | `ruff`, `pytest` (mock API + ingestion), fleet-roster export |
 | Merge to `main` (functions/generator changes) | deploy both Function Apps + smoke test (mock API → backfill one window → file in bronze → Snowpipe rows) **dev** → **preprod** → **prod** after approval |
+| Pull request (dashboard workflow) | `ruff` + `pytest` (API), typecheck + `vitest` + build (React), `docker build` |
+| Merge to `main` (dashboard changes) | one image → `ghcr.io/arikhp/ridenest-dashboard:<sha>` → deploy + smoke test (health, Snowflake, freshness, sign-in enforced; rollback on failure) **dev** → **preprod** → **prod** after approval; preprod/prod only when listed in `DASHBOARD_ENVS` |
 | Manual | `api-backfill.yml` (re-pull a range, any env), `history-reload.yml` (regenerate all batch history of one env), `streaming-health.yml` (hourly on prod) |
 
 dbt jobs read the env's dbt key from **that env's** Key Vault via OIDC, so no Snowflake dbt key is stored in GitHub
@@ -184,6 +189,33 @@ marts, every model and column with its description, tests, catalog tags (layer /
 It is regenerated after each successful nightly prod run (`dbt docs generate --static` → one self-contained HTML file).
 The site is public like the repo: it holds metadata only, no data rows, and the job refuses to publish if the file
 contains the Snowflake account name or key material. A docs failure never fails the data run.
+
+## Executive dashboard on Azure Container Apps (`dashboard/`)
+React + FastAPI in **one container** (FastAPI serves the React build), on Azure Container Apps (Consumption plan,
+scales to zero, free monthly grant) in **francecentral**. All stages share ONE classic environment
+(`infra/shared/dashboard`): Azure's newer "Express" environments support neither built-in auth nor Key Vault
+references, the subscription allows a single classic environment, and germanywestcentral offers Express only.
+
+```
+browser ─► Entra sign-in (Container Apps built-in auth, app "RideNest Executive Dashboard (<env>)", assignment required)
+        ─► ca-ridenest-dash-<env>-<sfx>  FastAPI /api/*  +  React build
+        ─► Snowflake SVC_RIDENEST_<ENV>_BI (key pair from Key Vault) on WH_<ENV>_BI (own credit monitor)
+        ─► GOLD exec_* (dbt/models/gold/exec): batch tables/views + exec_*_live views that read BRONZE directly
+```
+- **Freshness:** batch KPIs come from the nightly build (data through yesterday). Live fleet and weather read BRONZE
+  directly, so they're minutes old with no dbt run every 10 minutes. `exec_freshness` drives the "data as of" badge
+  (batch SLA 48 h, stream 30 min). The API caches 5 min (batch) / 1 min (live); Snowflake's result cache answers repeats.
+- **Sign-in:** `infra/bootstrap/dashboard.tf` (run once by the owner) creates the Entra apps, assigns viewers
+  (`dashboard_viewer_object_ids`), stores the client secret in each env's Key Vault and lets each CI deploy identity
+  update only its own app (Graph `Application.ReadWrite.OwnedBy`). App IDs → GitHub variable `DASHBOARD_APPS`.
+  Only `/api/health` is reachable without sign-in (CI smoke tests; no business data).
+- **Rollout gate:** the repo variable `DASHBOARD_ENVS` lists the envs where the dashboard (infra root and app) is
+  deployed. It stays `dev` until the owner approves the layout live on dev; then `dev,preprod,prod`.
+- **One-time:** the GHCR package `ridenest-dashboard` must be **public** (Container Apps pulls without credentials);
+  the deploy stops with a link if it isn't.
+- **Local:** `cd dashboard/api && pip install -r requirements-dev.txt && pytest`; run against dev with the BI key
+  (`SNOWFLAKE_*` env vars, see `app/settings.py`) via `uvicorn app.main:app --port 8765`, and
+  `cd dashboard/web && npm ci && npm run dev` (proxies `/api` to :8765).
 
 ## Executive dashboard in Microsoft Fabric (`fabric/`)
 The executive layer runs in a separate Microsoft Fabric tenant (not the Azure tenant): one workspace per env on the

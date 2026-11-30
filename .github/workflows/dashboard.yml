@@ -1,0 +1,114 @@
+# Executive dashboard CI/CD (dashboard/: FastAPI + React in one container on Azure Container Apps)
+#   pull request  -> ruff + pytest (api), typecheck + vitest + build (web), docker build
+#   merge to main -> build ONE image (ghcr.io, tagged with the commit) -> deploy + smoke test dev
+#                    -> preprod -> prod (approval). The same image is promoted; nothing is rebuilt per env.
+# Rollout gate: preprod/prod only deploy when listed in the repo variable DASHBOARD_ENVS. It stays "dev" until the
+# owner has approved the layout live on dev; infra.yml uses the same variable for the dashboard Terraform root.
+# Infra (Container Apps, identity, sign-in) comes from infra.yml (infra/envs/<env>/dashboard).
+name: dashboard
+
+on:
+  pull_request:
+    paths: ["dashboard/**", ".github/workflows/dashboard.yml", ".github/workflows/_dashboard-env.yml"]
+  push:
+    branches: [main]
+    paths: ["dashboard/**", ".github/workflows/dashboard.yml", ".github/workflows/_dashboard-env.yml"]
+  workflow_dispatch:
+
+permissions:
+  id-token: write
+  contents: read
+
+concurrency:
+  group: dashboard-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  IMAGE: ghcr.io/${{ github.repository_owner }}/ridenest-dashboard
+
+jobs:
+  checks:
+    name: lint + test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: dashboard/api/requirements-dev.txt
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: dashboard/web/package-lock.json
+      - name: api - ruff + pytest
+        working-directory: dashboard/api
+        run: |
+          pip install -q -r requirements-dev.txt
+          ruff check . && ruff format --check .
+          pytest -q
+      - name: web - typecheck + vitest + build
+        working-directory: dashboard/web
+        run: |
+          npm ci --no-audit --no-fund
+          npm run typecheck
+          npm test
+          npm run build
+      - name: docker build (no push)
+        if: github.event_name == 'pull_request'
+        run: docker build -t dashboard:pr dashboard
+
+  image:
+    name: build + push image
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    needs: checks
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      image: ${{ steps.push.outputs.image }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and push
+        id: push
+        shell: bash
+        run: |
+          set -euo pipefail
+          TAG="$IMAGE:${GITHUB_SHA::12}"
+          echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+          docker build --label "org.opencontainers.image.source=https://github.com/${{ github.repository }}" \
+                       --label "org.opencontainers.image.revision=$GITHUB_SHA" -t "$TAG" dashboard
+          docker push "$TAG"
+          echo "image=$TAG" >> "$GITHUB_OUTPUT"
+          echo "- image: \`$TAG\`" >> "$GITHUB_STEP_SUMMARY"
+
+  deploy-dev:
+    needs: image
+    uses: ./.github/workflows/_dashboard-env.yml
+    with:
+      env: dev
+      environment: dev
+      image: ${{ needs.image.outputs.image }}
+    secrets: inherit
+
+  deploy-preprod:
+    needs: [image, deploy-dev]
+    if: contains(format(',{0},', vars.DASHBOARD_ENVS), ',preprod,')
+    uses: ./.github/workflows/_dashboard-env.yml
+    with:
+      env: preprod
+      environment: preprod
+      image: ${{ needs.image.outputs.image }}
+    secrets: inherit
+
+  deploy-prod:
+    needs: [image, deploy-preprod]
+    if: contains(format(',{0},', vars.DASHBOARD_ENVS), ',prod,')
+    uses: ./.github/workflows/_dashboard-env.yml
+    with:
+      env: prod
+      environment: prod # requires approval
+      image: ${{ needs.image.outputs.image }}
+    secrets: inherit

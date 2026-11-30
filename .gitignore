@@ -32,3 +32,7 @@ functions/mock_api/mockapi/fleet_roster.json
 functions/**/.python_packages/
 .pytest_cache/
 .ruff_cache/
+# Dashboard
+dashboard/web/node_modules/
+dashboard/web/dist/
+.playwright-mcp/
