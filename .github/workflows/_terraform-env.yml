@@ -59,13 +59,17 @@ jobs:
 
       - name: Terraform ${{ inputs.mode }} (${{ inputs.env }})
         shell: bash
+        env:
+          TF_ENV: ${{ inputs.env }}
+          DASHBOARD_ENVS: ${{ vars.DASHBOARD_ENVS }}
         run: |
           set -euo pipefail
           mkdir -p "$TF_PLUGIN_CACHE_DIR"
           ROOTS=("infra/envs/${{ inputs.env }}" "infra/envs/${{ inputs.env }}/snowflake" "infra/envs/${{ inputs.env }}/pipelines")
           # Dashboard rollout gate: only envs listed in the repo variable DASHBOARD_ENVS (e.g. "dev" until the
-          # layout is approved on dev, then "dev,preprod,prod").
-          if [[ ",${{ vars.DASHBOARD_ENVS }}," == *",${{ inputs.env }},"* ]]; then ROOTS+=("infra/envs/${{ inputs.env }}/dashboard"); fi
+          # layout is approved on dev, then "dev,preprod,prod"). infra/shared/dashboard = the Container Apps
+          # environment all stages share (idempotent: only the first env's run creates it).
+          if [[ ",$DASHBOARD_ENVS," == *",$TF_ENV,"* ]]; then ROOTS+=("infra/shared/dashboard" "infra/envs/${{ inputs.env }}/dashboard"); fi
           if [ "${{ inputs.env }}" = "prod" ]; then ROOTS+=("infra/account/snowflake"); fi
           echo "## Terraform ${{ inputs.mode }} — ${{ inputs.env }}" >> "$GITHUB_STEP_SUMMARY"
           : > "$RUNNER_TEMP/plan-summary.md"

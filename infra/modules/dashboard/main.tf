@@ -1,4 +1,4 @@
-# Executive dashboard runtime for one environment: Container Apps (Consumption, scale to zero) running the image that
+# Executive dashboard runtime for one environment: a Container App (Consumption, scale to zero) running the image that
 # dashboard.yml builds (FastAPI serving the React build). Sign-in = Container Apps built-in auth with the env's Entra
 # app (created in infra/bootstrap). Snowflake: the env's read-only BI user, key from Key Vault.
 locals {
@@ -29,11 +29,6 @@ data "azurerm_key_vault_secret" "bi_key" {
   key_vault_id = data.azurerm_key_vault.env.id
 }
 
-data "azurerm_log_analytics_workspace" "env" {
-  name                = "log-${local.p}-${var.env}"
-  resource_group_name = data.azurerm_resource_group.rg.name
-}
-
 # The app's own identity: reads its two Key Vault secrets, nothing else.
 resource "azurerm_user_assigned_identity" "dash" {
   name                = "id-${local.p}-dash-${var.env}"
@@ -54,19 +49,16 @@ resource "time_sleep" "dash_kv_role" {
   triggers        = { role = azurerm_role_assignment.dash_kv.id }
 }
 
-resource "azurerm_container_app_environment" "this" {
-  name                       = "cae-${local.p}-${var.env}-${var.suffix}"
-  resource_group_name        = data.azurerm_resource_group.rg.name
-  location                   = var.location
-  log_analytics_workspace_id = data.azurerm_log_analytics_workspace.env.id
-  tags                       = local.tags
-  # Consumption only (no workload profiles): free monthly grant, scale to zero.
+# The Container Apps environment is shared by all stages (infra/shared/dashboard; see why there). Its id is
+# deterministic, so a plan works before the shared root has been applied.
+locals {
+  environment_id = "${data.azurerm_resource_group.rg.id}/providers/Microsoft.App/managedEnvironments/cae-ridenest-dashboard"
 }
 
 resource "azurerm_container_app" "dash" {
   name                         = local.app_name
   resource_group_name          = data.azurerm_resource_group.rg.name
-  container_app_environment_id = azurerm_container_app_environment.this.id
+  container_app_environment_id = local.environment_id
   revision_mode                = "Single"
   tags                         = local.tags
 

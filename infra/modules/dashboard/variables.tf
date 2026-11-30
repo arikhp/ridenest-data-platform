@@ -5,8 +5,8 @@ variable "tags" { type = map(string) }
 
 variable "location" {
   type        = string
-  default     = "germanywestcentral"
-  description = "Container Apps isn't offered in israelcentral; Frankfurt is also where the Snowflake account (AWS eu-central-2) runs."
+  default     = "francecentral"
+  description = "Must match the shared Container Apps environment (infra/shared/dashboard)."
 }
 
 variable "max_replicas" {
