@@ -25,7 +25,8 @@ Architecture diagram: see [docs/architecture.md](docs/architecture.md).
 | `functions/ingest` | 10-minute API pull (Azure Function): ScootTrack + Open-Meteo weather → `bronze/raw/api_*` |
 | `infra/modules/azure_env/api_ingest.tf`, `infra/modules/snowflake_env/streaming.tf` | Function Apps, Event Grid → queue; notification integration, BRONZE `RAW_API_*` tables, Snowpipes |
 | `dashboard/` | Executive dashboard: FastAPI (`api/`) + React (`web/`) in one container on Azure Container Apps |
-| `infra/modules/dashboard`, `infra/envs/<env>/dashboard` | Container Apps env + app, its identity, Entra sign-in (state key `<env>-dashboard.tfstate`) |
+| `infra/shared/dashboard` | The ONE Container Apps environment (France Central, classic mode) shared by the dashboard apps of all stages (state key `shared-dashboard.tfstate`) |
+| `infra/modules/dashboard`, `infra/envs/<env>/dashboard` | Per stage: Container App, its identity, Entra sign-in (state key `<env>-dashboard.tfstate`) |
 
 ## Conventions
 - **All Azure resources live in one resource group, `rg-ridenest-ilc` (Israel Central).** Environments are
@@ -191,8 +192,9 @@ contains the Snowflake account name or key material. A docs failure never fails 
 
 ## Executive dashboard on Azure Container Apps (`dashboard/`)
 React + FastAPI in **one container** (FastAPI serves the React build), on Azure Container Apps (Consumption plan,
-scales to zero, free monthly grant) in **germanywestcentral**: Container Apps isn't offered in israelcentral, and
-Frankfurt is also where the Snowflake account runs.
+scales to zero, free monthly grant) in **francecentral**. All stages share ONE classic environment
+(`infra/shared/dashboard`): Azure's newer "Express" environments support neither built-in auth nor Key Vault
+references, the subscription allows a single classic environment, and germanywestcentral offers Express only.
 
 ```
 browser ─► Entra sign-in (Container Apps built-in auth, app "RideNest Executive Dashboard (<env>)", assignment required)
