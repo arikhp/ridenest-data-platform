@@ -83,7 +83,7 @@ resource "snowflake_table" "raw_hf_telemetry" {
   }
 }
 
-# Connector identity: may only write this one table.
+# Connector identity: owns this one table (and its streaming pipe), nothing else.
 resource "snowflake_account_role" "streamer" {
   for_each = local.hf
   name     = "${local.E}_STREAMER"
@@ -116,14 +116,28 @@ resource "snowflake_grant_privileges_to_account_role" "streamer_schema" {
   depends_on = [snowflake_schema.layer]
 }
 
-resource "snowflake_grant_privileges_to_account_role" "streamer_table" {
-  for_each          = local.hf
-  account_role_name = snowflake_account_role.streamer["on"].name
-  privileges        = ["SELECT", "INSERT"]
-  on_schema_object {
+# Connector v4 (high-performance Snowpipe Streaming) needs OWNERSHIP of a pre-created target table, and creates its
+# default pipe "<TABLE>-STREAMING" itself (CREATE PIPE on the schema). STREAMER sits under SYSADMIN, so Terraform and
+# dbt (via SELECT on future BRONZE tables, granted before the transfer) keep their access.
+resource "snowflake_grant_ownership" "streamer_table" {
+  for_each            = local.hf
+  account_role_name   = snowflake_account_role.streamer["on"].name
+  outbound_privileges = "COPY"
+  on {
     object_type = "TABLE"
     object_name = snowflake_table.raw_hf_telemetry["on"].fully_qualified_name
   }
+  depends_on = [snowflake_grant_account_role.streamer_to_sysadmin]
+}
+
+resource "snowflake_grant_privileges_to_account_role" "streamer_create_pipe" {
+  for_each          = local.hf
+  account_role_name = snowflake_account_role.streamer["on"].name
+  privileges        = ["CREATE PIPE"]
+  on_schema {
+    schema_name = "\"${local.db}\".\"BRONZE\""
+  }
+  depends_on = [snowflake_schema.layer]
 }
 
 resource "snowflake_service_user" "streamer" {
