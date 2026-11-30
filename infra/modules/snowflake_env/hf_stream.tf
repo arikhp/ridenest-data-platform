@@ -72,6 +72,9 @@ resource "snowflake_table" "raw_hf_telemetry" {
   schema   = snowflake_schema.layer["BRONZE"].name
   name     = "RAW_HF_TELEMETRY"
   comment  = "ScootTrack 1 Hz telemetry, Tel Aviv. Kafka connector (Snowpipe Streaming) from Event Hubs; one row per 10-second device upload."
+  # Incremental Dynamic Tables (dbt, owned by TRANSFORMER) read this table; they need change tracking, which only
+  # the owner can switch on, and the owner is the connector role.
+  change_tracking = true
 
   column {
     name = "RECORD_METADATA"

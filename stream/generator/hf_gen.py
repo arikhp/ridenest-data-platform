@@ -86,7 +86,9 @@ def build_fleet(n: int, seed: int, roster_path: Path | None) -> list[Vehicle]:
 
 
 def jitter(lat: float, lon: float, u1: float, u2: float, km: float) -> tuple[float, float]:
-    return lat + (u1 - 0.5) * 2 * km / 111, lon + (u2 - 0.5) * 2 * km / (111 * math.cos(math.radians(lat)))
+    """A point within `km` of (lat, lon), denser towards the centre (u1 -> distance, u2 -> bearing)."""
+    r, a = km * u1, 2 * math.pi * u2
+    return lat + r * math.cos(a) / 111, lon + r * math.sin(a) / (111 * math.cos(math.radians(lat)))
 
 
 def ride_probability(slot_start: int) -> float:
@@ -97,75 +99,83 @@ def ride_probability(slot_start: int) -> float:
     return min(0.6, base + peak)
 
 
+Ride = tuple[int, int, tuple[float, float], bool, float]  # start, duration, turnaround point, tayelet, speed
+
+
 @dataclass(frozen=True)
 class Plan:
     spot: tuple[float, float]  # where the vehicle is parked this day
-    ride: tuple[int, int, tuple[float, float], bool, float] | None  # start, duration, turnaround, tayelet, speed
+    ride: Ride | None  # starts in this slot, may run into the next one
     crash_at: int | None  # second of the crash during the ride
     theft: tuple[int, int, float] | None  # start, duration, bearing (radians)
+
+
+@lru_cache(maxsize=80_000)
+def raw_ride(seed: int, v: Vehicle, slot_start: int) -> Ride | None:
+    """The ride this vehicle would start in the slot, before checking that it is back from its previous one."""
+    if unit(seed, v.vehicle_id, slot_start, "ride") >= ride_probability(slot_start):
+        return None
+    dur = 360 + int(unit(seed, v.vehicle_id, slot_start, "dur") * 960)  # 6-22 minutes
+    start = slot_start + int(unit(seed, v.vehicle_id, slot_start, "start") * SLOT)  # anywhere in the slot
+    if unit(seed, v.vehicle_id, slot_start, "tayelet") < 0.07:
+        f = unit(seed, v.vehicle_id, slot_start, "tay-f")
+        far = (TAYELET[0][0] + (TAYELET[1][0] - TAYELET[0][0]) * f, TAYELET[0][1] + (TAYELET[1][1] - TAYELET[0][1]) * f)
+        speeder = unit(seed, v.vehicle_id, slot_start, "speeder") < 0.35
+        u = unit(seed, v.vehicle_id, slot_start, "spd")
+        return start, dur, far, True, (18 + 7 * u) if speeder else (10 + 4 * u)
+    other = sorted(TLV_ZONES)[int(unit(seed, v.vehicle_id, slot_start, "dest") * len(TLV_ZONES))]
+    u_a, u_b = unit(seed, v.vehicle_id, slot_start, "d-a"), unit(seed, v.vehicle_id, slot_start, "d-b")
+    far = jitter(*TLV_ZONES[other], u_a, u_b, 0.8)
+    return start, dur, far, False, 13 + 9 * unit(seed, v.vehicle_id, slot_start, "spd")
+
+
+def _end(r: Ride | None) -> int:
+    return r[0] + r[1] if r else 0
 
 
 @lru_cache(maxsize=40_000)
 def plan(seed: int, v: Vehicle, slot_start: int) -> Plan:
     day = datetime.fromtimestamp(slot_start, TLV_TZ).date().isoformat()
-    spot = jitter(v.lat, v.lon, unit(seed, v.vehicle_id, day, "spot-a"), unit(seed, v.vehicle_id, day, "spot-b"), 0.6)
-    ride = crash_at = theft = None
-    if unit(seed, v.vehicle_id, slot_start, "ride") < ride_probability(slot_start):
-        start = slot_start + int(unit(seed, v.vehicle_id, slot_start, "start") * 600)
-        dur = 360 + int(unit(seed, v.vehicle_id, slot_start, "dur") * 960)  # 6-22 minutes
-        tayelet = unit(seed, v.vehicle_id, slot_start, "tayelet") < 0.07
-        if tayelet:
-            f = unit(seed, v.vehicle_id, slot_start, "tay-f")
-            far = (
-                TAYELET[0][0] + (TAYELET[1][0] - TAYELET[0][0]) * f,
-                TAYELET[0][1] + (TAYELET[1][1] - TAYELET[0][1]) * f,
-            )
-            speeder = unit(seed, v.vehicle_id, slot_start, "speeder") < 0.35
-            speed = (
-                18 + 7 * unit(seed, v.vehicle_id, slot_start, "spd")
-                if speeder
-                else 10 + 4 * unit(seed, v.vehicle_id, slot_start, "spd")
-            )
-        else:
-            other = sorted(TLV_ZONES)[int(unit(seed, v.vehicle_id, slot_start, "dest") * len(TLV_ZONES))]
-            far = jitter(
-                *TLV_ZONES[other],
-                unit(seed, v.vehicle_id, slot_start, "d-a"),
-                unit(seed, v.vehicle_id, slot_start, "d-b"),
-                0.8,
-            )
-            speed = 13 + 9 * unit(seed, v.vehicle_id, slot_start, "spd")
-        ride = (start, dur, far, tayelet, speed)
-        if unit(seed, v.vehicle_id, slot_start, "crash") < 0.002:
-            crash_at = start + int(dur * (0.3 + 0.4 * unit(seed, v.vehicle_id, slot_start, "crash-t")))
-    elif unit(seed, v.vehicle_id, slot_start, "theft") < 0.0006:
-        theft = (slot_start + 600, 600, 2 * math.pi * unit(seed, v.vehicle_id, slot_start, "bearing"))
+    spot = jitter(v.lat, v.lon, unit(seed, v.vehicle_id, day, "spot-a"), unit(seed, v.vehicle_id, day, "spot-b"), 1.2)
+    ride = raw_ride(seed, v, slot_start)
+    prev = raw_ride(seed, v, slot_start - SLOT)
+    if ride and _end(prev) > ride[0]:
+        ride = None  # still out on the previous slot's ride
+    crash_at = theft = None
+    if ride and unit(seed, v.vehicle_id, slot_start, "crash") < 0.002:
+        crash_at = ride[0] + int(ride[1] * (0.3 + 0.4 * unit(seed, v.vehicle_id, slot_start, "crash-t")))
+    elif not ride and unit(seed, v.vehicle_id, slot_start, "theft") < 0.0006:
+        # last 8 minutes of the slot: any ride of the previous slot (<= 22 min, started in it) has ended by then
+        theft = (slot_start + 1320, 480, 2 * math.pi * unit(seed, v.vehicle_id, slot_start, "bearing"))
     return Plan(spot, ride, crash_at, theft)
 
 
 def reading(seed: int, v: Vehicle, t: int) -> dict:
     """The reading vehicle v takes at UNIX second t."""
-    p = plan(seed, v, t - t % SLOT)
+    slot = t - t % SLOT
+    p = plan(seed, v, slot)
     lat, lon = p.spot
     speed = heading = 0.0
     locked, status, accel = True, "parked", 0.02 * unit(seed, v.vehicle_id, t, "acc")
-    if p.ride and p.ride[0] <= t < p.ride[0] + p.ride[1]:
-        start, dur, far, _tayelet, base_speed = p.ride
-        if p.crash_at is not None and t >= p.crash_at:  # fell over and stays down until the ride slot ends
-            frac = (p.crash_at - start) / dur
+    # a ride that started in this slot, or one from the previous slot that is still going
+    active = next((q for q in (p, plan(seed, v, slot - SLOT)) if q.ride and q.ride[0] <= t < _end(q.ride)), None)
+    if active:
+        start, dur, far, _tayelet, base_speed = active.ride
+        home = active.spot
+        if active.crash_at is not None and t >= active.crash_at:  # fell over and stays down until the ride would end
+            frac = (active.crash_at - start) / dur
             locked, status = False, "fallen"
-            accel = 3.5 + 2.5 * unit(seed, v.vehicle_id, t, "spike") if t == p.crash_at else 0.05
+            accel = 3.5 + 2.5 * unit(seed, v.vehicle_id, t, "spike") if t == active.crash_at else 0.05
         else:
             frac = (t - start) / dur
             locked, status = False, "riding"
             speed = max(0.0, base_speed * (0.85 + 0.3 * unit(seed, v.vehicle_id, t, "spd")))
             accel = 0.1 + 0.6 * unit(seed, v.vehicle_id, t, "acc")
         leg = 2 * frac if frac < 0.5 else 2 * (1 - frac)  # out and back: positions stay continuous
-        lat = p.spot[0] + (far[0] - p.spot[0]) * leg
-        lon = p.spot[1] + (far[1] - p.spot[1]) * leg
+        lat = home[0] + (far[0] - home[0]) * leg
+        lon = home[1] + (far[1] - home[1]) * leg
         if status == "riding":
-            d_lat, d_lon = (far[0] - p.spot[0]), (far[1] - p.spot[1])
-            heading = math.degrees(math.atan2(d_lon, d_lat)) % 360
+            heading = math.degrees(math.atan2(far[1] - home[1], far[0] - home[0])) % 360
             heading = heading if frac < 0.5 else (heading + 180) % 360
     elif p.theft and t >= p.theft[0]:
         # carried 2 km while the lock reports "locked", then left there; ops recover it when the slot ends

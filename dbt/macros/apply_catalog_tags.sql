@@ -4,7 +4,7 @@
 #}
 {% macro apply_catalog_tags(layer) -%}
     {%- if execute and model.config.materialized != 'ephemeral' -%}
-        {%- set kind = 'view' if model.config.materialized == 'view' else 'table' -%}
+        {%- set kind = {'view': 'view', 'dynamic_table': 'dynamic table'}.get(model.config.materialized, 'table') -%}
         {%- set gov = target.database ~ '.GOVERNANCE' -%}
         alter {{ kind }} {{ this }} set tag {{ gov }}.LAYER = '{{ layer }}';
         {%- set domain = (model.config.get('meta') or {}).get('domain') %}
