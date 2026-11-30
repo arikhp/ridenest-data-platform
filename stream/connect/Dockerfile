@@ -1,25 +1,38 @@
 # Kafka Connect (standalone) + Snowflake Connector for Kafka v4 (high-performance Snowpipe Streaming).
 # One container per environment and load session: reads the Event Hub (Kafka protocol) and streams into
 # RIDENEST_<ENV>.BRONZE.RAW_HF_TELEMETRY. Built by stream-images.yml.
+#
+# Base: a glibc image. The v4 connector streams through a native (Rust, JNI) library that needs glibc/libgcc_s; on
+# the Alpine-based apache/kafka image it fails with "Error loading shared library libgcc_s.so.1" (2026-11-30).
 ARG KAFKA_VERSION=4.1.1
+ARG SCALA_VERSION=2.13
 ARG CONNECTOR_VERSION=4.3.1
 
-FROM alpine:3.20 AS jar
+FROM eclipse-temurin:21-jre-noble AS download
+ARG KAFKA_VERSION
+ARG SCALA_VERSION
 ARG CONNECTOR_VERSION
-RUN apk add --no-cache curl \
- && base=https://repo1.maven.org/maven2/com/snowflake/snowflake-kafka-connector/${CONNECTOR_VERSION} \
- && curl -fsSLo /connector.jar "$base/snowflake-kafka-connector-${CONNECTOR_VERSION}.jar" \
- && echo "$(curl -fsSL "$base/snowflake-kafka-connector-${CONNECTOR_VERSION}.jar.sha1")  /connector.jar" | sha1sum -c - \
- && mkdir /bc && cd /bc \
- && for a in bc-fips/2.1.0/bc-fips-2.1.0 bcpkix-fips/2.1.8/bcpkix-fips-2.1.8 bcutil-fips/2.1.4/bcutil-fips-2.1.4; do \
-      u=https://repo1.maven.org/maven2/org/bouncycastle/$a.jar; f=$(basename "$u"); \
-      curl -fsSLo "$f" "$u" && echo "$(curl -fsSL "$u.sha1")  $f" | sha1sum -c - || exit 1; \
+RUN set -eux; \
+    apt-get update; apt-get install -y --no-install-recommends curl ca-certificates; rm -rf /var/lib/apt/lists/*; \
+    # Kafka (Apache release, SHA-512 checked; the .sha512 file is "name: HEX HEX ...")
+    k=kafka_${SCALA_VERSION}-${KAFKA_VERSION}; base=https://archive.apache.org/dist/kafka/${KAFKA_VERSION}; \
+    curl -fsSLo /tmp/kafka.tgz "$base/$k.tgz"; \
+    want=$(curl -fsSL "$base/$k.tgz.sha512" | cut -d: -f2 | tr -d ' \n\r' | tr 'A-F' 'a-f'); \
+    [ "$(sha512sum /tmp/kafka.tgz | cut -d' ' -f1)" = "$want" ]; \
+    mkdir -p /opt/kafka; tar -xzf /tmp/kafka.tgz -C /opt/kafka --strip-components=1; \
+    # Snowflake connector + the BouncyCastle FIPS jars it loads at start-up (sha1 from Maven Central)
+    mkdir -p /opt/kafka/plugins/snowflake; cd /opt/kafka/plugins/snowflake; \
+    for a in com/snowflake/snowflake-kafka-connector/${CONNECTOR_VERSION}/snowflake-kafka-connector-${CONNECTOR_VERSION} \
+             org/bouncycastle/bc-fips/2.1.0/bc-fips-2.1.0 \
+             org/bouncycastle/bcpkix-fips/2.1.8/bcpkix-fips-2.1.8 \
+             org/bouncycastle/bcutil-fips/2.1.4/bcutil-fips-2.1.4; do \
+      u=https://repo1.maven.org/maven2/$a.jar; f=$(basename "$u"); \
+      curl -fsSLo "$f" "$u"; echo "$(curl -fsSL "$u.sha1")  $f" | sha1sum -c -; \
     done
 
-FROM apache/kafka:${KAFKA_VERSION}
-COPY --from=jar /connector.jar /opt/kafka/plugins/snowflake/snowflake-kafka-connector.jar
-# The connector loads BouncyCastle FIPS at start-up (key-pair auth), but its jar doesn't bundle it (NoClassDefFoundError
-# org/bouncycastle/jcajce/provider/BouncyCastleFipsProvider without these). Versions as in Snowflake's install docs.
-COPY --from=jar /bc/ /opt/kafka/plugins/snowflake/
+FROM eclipse-temurin:21-jre-noble
+COPY --from=download /opt/kafka /opt/kafka
 COPY entrypoint.sh log4j2.yaml /opt/connect/
+RUN useradd --system --uid 10001 --home-dir /tmp connect
+USER 10001
 ENTRYPOINT ["/bin/sh", "/opt/connect/entrypoint.sh"]
