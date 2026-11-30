@@ -54,9 +54,10 @@ ZONE_NAMES = {
 }
 # Real neighbourhood centres (lat, lon). Coastal / riverside zones sit >= 1 km inland, so the +-0.6 km trip jitter
 # and the mock API's vehicle spread stay on land. (Until 2026-11-29 zones were random offsets from the city centre,
-# which put most of Tel Aviv in the sea and Jaffa north of the city.)
+# which put most of Tel Aviv in the sea and Jaffa north of the city. 2026-11-30: Jaffa zones moved a further
+# ~300 m inland, live vehicles came within metres of the shoreline.)
 ZONE_CENTRES = {
-    "TLV": [(32.0905, 34.7820), (32.0640, 34.7770), (32.0510, 34.7640), (32.0575, 34.7700), (32.1130, 34.8050)],
+    "TLV": [(32.0905, 34.7820), (32.0640, 34.7770), (32.0505, 34.7680), (32.0575, 34.7720), (32.1130, 34.8050)],
     "BER": [(52.5200, 13.4050), (52.4986, 13.4030), (52.5390, 13.4240), (52.5150, 13.4540), (52.5160, 13.3040)],
     "LIS": [(38.7150, -9.1390), (38.7160, -9.1300), (38.7140, -9.1460), (38.7015, -9.2040), (38.7660, -9.1010)],
 }

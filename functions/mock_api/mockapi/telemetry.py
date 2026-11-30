@@ -118,8 +118,8 @@ def readings_measured_in(window_start: datetime, fleet: list[Vehicle], seed: int
             status = "in_ride"
         else:
             status = "available"
-        # around the home zone (riding vehicles roam further); <= ~1 km so coastal zones stay on land
-        spread = 0.009 if status == "in_ride" else 0.005
+        # around the home zone (riding vehicles roam further); <= ~650 m so coastal / riverside zones stay on land
+        spread = 0.006 if status == "in_ride" else 0.004
         lat = v.lat + rng.uniform(-spread, spread)
         lon = v.lon + rng.uniform(-spread, spread) / math.cos(math.radians(v.lat))
         days_in_service = (ts.date() - v.commissioned_on).days

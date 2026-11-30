@@ -6,6 +6,8 @@ import { ago, change, dayLong, dec1, eur, eurCompact, num, pct } from "./format"
 import { describe, STATUS_LABEL, worst } from "./freshness";
 import { CITY_COLOR, CITY_NAME } from "./theme";
 import { useApi } from "./useApi";
+import { LogoMark } from "./Logo";
+import Welcome from "./Welcome";
 
 type Preset = "7" | "30" | "90" | "365";
 const PRESETS: { value: Preset; label: string }[] = [
@@ -51,9 +53,10 @@ export default function App() {
 
   return (
     <div className="page">
+      <Welcome name={me.data?.display_name ?? me.data?.name} ready={!!summary.data && !me.loading} asOf={last ? dayLong(last) : undefined} />
       <header className="top">
         <div className="brand">
-          <span className="logo" aria-hidden>RN</span>
+          <LogoMark size={42} />
           <div>
             <h1>RideNest Executive Overview</h1>
             <p className="sub">E-scooter &amp; e-bike rental · Tel Aviv · Berlin · Lisbon</p>
@@ -66,7 +69,7 @@ export default function App() {
               {STATUS_LABEL[overall]} · {fresh.data.sources.map(describe).join(" · ")}
             </Badge>
           )}
-          {me.data?.name && <span className="user" title="Signed in with Microsoft Entra ID">{me.data.name}</span>}
+          {me.data?.name && <span className="user" title={`Signed in with Microsoft Entra ID as ${me.data.name}`}>{me.data.display_name ?? me.data.name}</span>}
         </div>
       </header>
 

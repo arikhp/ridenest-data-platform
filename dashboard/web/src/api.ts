@@ -17,7 +17,7 @@ export interface RetentionRow { cohort_month: string; months_since_first_trip: n
 export interface FleetLiveRow { city_code: City; vehicles_reporting: number; vehicles_in_ride: number; vehicles_available: number; vehicles_low_battery: number; avg_battery_pct: number; last_reading_at_utc: string }
 export interface WeatherLiveRow { city_code: Exclude<City, "ALL">; observed_at_utc: string; temperature_c: number; precipitation_mm: number; wind_kmh: number; weather_group: string }
 export interface Live { fleet: FleetLiveRow[]; weather: WeatherLiveRow[] }
-export interface Me { name: string | null; env: string }
+export interface Me { name: string | null; display_name: string | null; env: string }
 
 export class ApiError extends Error {
   constructor(public status: number, message: string) { super(message); }

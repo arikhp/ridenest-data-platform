@@ -26,3 +26,9 @@ export function bounds(coords: [number, number][]): [[number, number], [number, 
 export function mapCityFor(globalCity: string, current: MapCity): MapCity {
   return globalCity === "TLV" || globalCity === "BER" || globalCity === "LIS" ? globalCity : current;
 }
+
+/** Only the coordinates within ~0.35° of the city centre: drops data still on screen from the previously selected city. */
+export function nearCity(coords: [number, number][], city: MapCity, maxDeg = 0.35): [number, number][] {
+  const [cx, cy] = CITY_CENTER[city];
+  return coords.filter(([x, y]) => Math.abs(x - cx) <= maxDeg && Math.abs(y - cy) <= maxDeg);
+}
