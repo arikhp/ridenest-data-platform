@@ -28,6 +28,11 @@ jobs:
     name: ${{ inputs.mode }} ${{ inputs.env }}
     runs-on: ubuntu-latest
     environment: ${{ inputs.environment }}
+    # One deploy per environment at a time, across runs. A newer run queues behind it; if several queue, only
+    # the newest waits (GitHub replaces the older pending one). Never cancel a running deploy.
+    concurrency:
+      group: ${{ inputs.mode == 'apply' && format('infra-apply-{0}', inputs.env) || format('infra-plan-{0}-{1}', inputs.env, github.run_id) }}
+      cancel-in-progress: false
     env:
       TF_IN_AUTOMATION: "true"
       TF_INPUT: "false"
@@ -68,8 +73,12 @@ jobs:
           ROOTS=("infra/envs/${{ inputs.env }}" "infra/envs/${{ inputs.env }}/snowflake" "infra/envs/${{ inputs.env }}/pipelines")
           # Dashboard rollout gate: only envs listed in the repo variable DASHBOARD_ENVS (e.g. "dev" until the
           # layout is approved on dev, then "dev,preprod,prod"). infra/shared/dashboard = the Container Apps
-          # environment all stages share (idempotent: only the first env's run creates it).
-          if [[ ",$DASHBOARD_ENVS," == *",$TF_ENV,"* ]]; then ROOTS+=("infra/shared/dashboard" "infra/envs/${{ inputs.env }}/dashboard"); fi
+          # environment all stages share: applied only by the FIRST listed env (normally dev), so it sits under
+          # one environment lock and two runs never change it at the same time.
+          if [[ ",$DASHBOARD_ENVS," == *",$TF_ENV,"* ]]; then
+            [ "$TF_ENV" = "${DASHBOARD_ENVS%%,*}" ] && ROOTS+=("infra/shared/dashboard")
+            ROOTS+=("infra/envs/${{ inputs.env }}/dashboard")
+          fi
           if [ "${{ inputs.env }}" = "prod" ]; then ROOTS+=("infra/account/snowflake"); fi
           echo "## Terraform ${{ inputs.mode }} — ${{ inputs.env }}" >> "$GITHUB_STEP_SUMMARY"
           : > "$RUNNER_TEMP/plan-summary.md"

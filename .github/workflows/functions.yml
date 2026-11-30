@@ -15,8 +15,11 @@ permissions:
   id-token: write
   contents: read
 
+# PRs: one run per PR, superseded runs cancelled. Pushes to main: no run-wide lock, each deploy job locks
+# only its own environment (see the reusable workflow), so a prod approval that is still waiting no longer
+# blocks later changes from reaching dev and preprod.
 concurrency:
-  group: functions-${{ github.ref }}
+  group: functions-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || format('run-{0}', github.run_id) }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
