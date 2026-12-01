@@ -40,6 +40,21 @@ ABOUT = {
 }
 
 
+# Snowsight object pages: https://app.snowflake.com/<org>/<account>/#/data/databases/<DB>/schemas/<SCHEMA>/<type>/<NAME>
+SNOWSIGHT_TYPE = {"pipe": "pipe", "table": "table", "dynamic_table": "dynamic-table", "view": "view"}
+
+
+def snowsight_url(account: str, database: str, schema: str, name: str, kind: str) -> str | None:
+    """account = "<ORG>-<ACCOUNT>" (settings.snowflake_account)."""
+    org, _, acct = account.partition("-")
+    if not (org and acct and database):
+        return None
+    return (
+        f"https://app.snowflake.com/{org.lower()}/{acct.lower()}/#/data/databases/{database}"
+        f"/schemas/{schema}/{SNOWSIGHT_TYPE[kind]}/{name}"
+    )
+
+
 @dataclass(frozen=True)
 class Rule:
     schedule: str  # stream | app | dynamic | batch

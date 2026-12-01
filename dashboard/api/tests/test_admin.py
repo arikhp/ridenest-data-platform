@@ -117,3 +117,11 @@ def test_endpoint_reports_partial_results_and_never_fails(client, db):
     assert {o["name"] for o in body["objects"]} == {"FCT_TRIPS", "PIPE_X"}
     status_calls = [p for s, p in db.calls if s == q.ADMIN_PIPE_STATUS]
     assert status_calls == [{"pipe": "RIDENEST_DEV.BRONZE.PIPE_X"}]  # one constant name per pipe
+
+
+def test_snowsight_links_point_at_the_object_page():
+    url = admin.snowsight_url("QKVPWRB-GB28666", "RIDENEST_DEV", "GOLD", "APP_SESSIONS", "dynamic_table")
+    assert url == (
+        "https://app.snowflake.com/qkvpwrb/gb28666/#/data/databases/RIDENEST_DEV/schemas/GOLD/dynamic-table/APP_SESSIONS"
+    )
+    assert admin.snowsight_url("", "RIDENEST_DEV", "GOLD", "X", "view") is None

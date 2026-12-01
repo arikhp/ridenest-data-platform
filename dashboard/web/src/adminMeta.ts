@@ -4,12 +4,36 @@ import type { IconName } from "./icons";
 export type StatusFilter = "all" | "ok" | "late" | "idle";
 export type KindFilter = "all" | ObjectKind;
 
-export const STATUS: Record<ObjectStatus, { label: string; tone: "ok" | "late" | "idle" }> = {
-  ok: { label: "On time", tone: "ok" },
-  late: { label: "Late", tone: "late" },
-  on_demand: { label: "Not scheduled", tone: "idle" },
-  untracked: { label: "Not tracked", tone: "idle" },
+export const STATUS: Record<ObjectStatus, { label: string; tone: "ok" | "late" | "idle"; icon: IconName }> = {
+  ok: { label: "On time", tone: "ok", icon: "check" },
+  late: { label: "Late", tone: "late", icon: "alert" },
+  on_demand: { label: "Not scheduled", tone: "idle", icon: "pause" },
+  untracked: { label: "Not tracked", tone: "idle", icon: "info" },
 };
+
+/** Icon for how an object refreshes. */
+export function scheduleIcon(o: AdminObject): IconName {
+  if (o.kind === "view") return "eye";
+  if (o.kind === "dynamic_table") return "bolt";
+  if (o.expected.startsWith("nightly")) return "moon";
+  return "repeat";
+}
+
+/** One plain sentence for the top of the screen. */
+export function bottomLine(objects: AdminObject[], env: string): { tone: "ok" | "late" | "idle"; icon: IconName; text: string } {
+  const late = objects.filter((o) => o.status === "late");
+  const ok = objects.filter((o) => o.status === "ok").length;
+  const idle = objects.length - late.length - ok;
+  if (late.length) {
+    const names = late.slice(0, 3).map((o) => o.name).join(", ");
+    const more = late.length > 3 ? ` and ${late.length - 3} more` : "";
+    return { tone: "late", icon: "alert", text: `${late.length} of ${objects.length} objects are late: ${names}${more}. Start with the earliest layer.` };
+  }
+  if (idle > ok) {
+    return { tone: "idle", icon: "pause", text: `Nothing is late. In ${env || "this environment"} only ${ok} objects refresh by themselves; the other ${idle} load only when we run them by hand.` };
+  }
+  return { tone: "ok", icon: "check", text: `All good: ${ok} of ${objects.length} objects are on time${idle ? `, ${idle} have no clock to check` : ""}.` };
+}
 
 export const KIND: Record<ObjectKind, { label: string; icon: IconName }> = {
   pipe: { label: "Pipe", icon: "pipe" },
@@ -37,4 +61,19 @@ export function limit(minutes: number | null): string {
   if (minutes == null) return "—";
   if (minutes < 90) return `${minutes} min`;
   return `${Math.round(minutes / 60)} h`;
+}
+
+export type Tone = "ok" | "late" | "idle";
+export interface GroupHealth { tone: Tone; ok: number; total: number; newestAge: number | null }
+
+/** Health of a group of objects (a box in the flow diagram): red if any is late, green if all on time, else grey.
+ *  "Not tracked" objects (no clock to check) are left out. */
+export function groupHealth(all: AdminObject[]): GroupHealth {
+  const objects = all.filter((o) => o.status !== "untracked");
+  const total = objects.length;
+  const ok = objects.filter((o) => o.status === "ok").length;
+  const late = objects.some((o) => o.status === "late");
+  const ages = objects.map((o) => o.age_minutes).filter((a): a is number => a != null);
+  const tone: Tone = late ? "late" : total > 0 && ok === total ? "ok" : "idle";
+  return { tone, ok, total, newestAge: ages.length ? Math.min(...ages) : null };
 }

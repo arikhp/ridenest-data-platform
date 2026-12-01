@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { AdminObject } from "./api";
-import { limit, matches } from "./adminMeta";
+import { bottomLine, groupHealth, limit, matches } from "./adminMeta";
 
 const o = (over: Partial<AdminObject>): AdminObject => ({
   layer: "GOLD", schema: "GOLD", name: "FCT_TRIPS", kind: "table", about: "", refreshed_at: null, age_minutes: 5,
@@ -23,5 +23,32 @@ describe("admin filters", () => {
     expect(limit(30)).toBe("30 min");
     expect(limit(1560)).toBe("26 h");
     expect(limit(null)).toBe("—");
+  });
+});
+
+describe("bottom line", () => {
+  it("names the late objects first", () => {
+    const b = bottomLine([o({ status: "late", name: "RAW_API_WEATHER" }), o({})], "prod");
+    expect(b.tone).toBe("late");
+    expect(b.text).toContain("1 of 2 objects are late: RAW_API_WEATHER");
+  });
+  it("explains a mostly unscheduled env and an all-good one", () => {
+    expect(bottomLine([o({ status: "on_demand" }), o({ status: "on_demand" }), o({})], "dev").tone).toBe("idle");
+    expect(bottomLine([o({}), o({ status: "untracked" })], "prod").text).toBe("All good: 1 of 2 objects are on time, 1 have no clock to check.");
+  });
+});
+
+describe("group health", () => {
+  it("is red when one object is late, green when all are on time, grey otherwise", () => {
+    expect(groupHealth([o({}), o({ status: "late" })]).tone).toBe("late");
+    expect(groupHealth([o({ age_minutes: 9 }), o({ age_minutes: 3 })])).toEqual({ tone: "ok", ok: 2, total: 2, newestAge: 3 });
+    expect(groupHealth([o({}), o({ status: "on_demand" })]).tone).toBe("idle");
+    expect(groupHealth([]).tone).toBe("idle");
+  });
+});
+
+describe("group health ignores untracked objects", () => {
+  it("keeps a box green when its only grey object has no clock", () => {
+    expect(groupHealth([o({}), o({ status: "untracked" })])).toMatchObject({ tone: "ok", ok: 1, total: 1 });
   });
 });

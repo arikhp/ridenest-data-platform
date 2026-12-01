@@ -307,6 +307,10 @@ def admin_objects(db: Db):
             )
             refs[key] = [(r["referenced_schema_name"], r["referenced_object_name"]) for r in rows]
     out = admin.build(settings.env, datetime.now(UTC), tables, pipes, dynamic, refs)
+    for o in out["objects"]:
+        o["url"] = admin.snowsight_url(
+            settings.snowflake_account, settings.snowflake_database, o["schema"], o["name"], o["kind"]
+        )
     out["warnings"] = warnings
     return out
 
