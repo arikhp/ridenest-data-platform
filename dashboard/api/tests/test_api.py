@@ -128,36 +128,3 @@ def test_map_vehicles_are_points(client, db):
     ]
     (f,) = client.get("/api/map/vehicles?map_city=BER").json()["geojson"]["features"]
     assert f["geometry"] == {"type": "Point", "coordinates": [13.4, 52.5]} and f["properties"]["status"] == "available"
-
-
-def test_safety_is_empty_before_the_first_session(client, db):
-    db.answers[q.SAFETY_LIVE] = [{"as_of_utc": None}]
-    assert client.get("/api/safety").json() == {"live": None, "trend": [], "alerts": []}
-    assert not any(sql in (q.SAFETY_TREND, q.SAFETY_ALERTS) for sql, _ in db.calls)
-
-
-def test_safety_returns_header_trend_and_alerts(client, db):
-    db.answers[q.SAFETY_LIVE] = [{"as_of_utc": "2026-11-30T18:20:00", "is_live": True, "vehicles_reporting": 500}]
-    db.answers[q.SAFETY_TREND] = [{"minute_utc": "2026-11-30T18:19:00", "vehicles_riding": 61}]
-    db.answers[q.SAFETY_ALERTS] = [{"alert_type": "crash", "vehicle_id": "VT00012"}]
-    body = client.get("/api/safety").json()
-    assert body["live"]["vehicles_reporting"] == 500 and body["trend"][0]["vehicles_riding"] == 61
-    assert body["alerts"][0]["alert_type"] == "crash"
-
-
-def test_safety_positions_are_points_with_alerts(client, db):
-    db.answers[q.SAFETY_POSITIONS] = [
-        {
-            "vehicle_id": "VT00012",
-            "lat": 32.07,
-            "lon": 34.77,
-            "status": "fallen",
-            "is_locked": False,
-            "battery_pct": 54.2,
-            "max_speed_kmh": 0,
-            "alert_type": "crash",
-        },
-    ]
-    (f,) = client.get("/api/safety/positions").json()["geojson"]["features"]
-    assert f["geometry"]["coordinates"] == [34.77, 32.07]
-    assert f["properties"]["alert"] == "crash" and f["properties"]["locked"] is False

@@ -40,7 +40,7 @@ jobs:
         run: |
           set -euo pipefail
           export TF_PLUGIN_CACHE_DIR="$RUNNER_TEMP/plugins"; mkdir -p "$TF_PLUGIN_CACHE_DIR"
-          for ROOT in infra/bootstrap infra/account/snowflake infra/envs/*/ infra/envs/*/snowflake infra/envs/*/pipelines infra/envs/*/dashboard infra/shared/*/ infra/sessions/*/; do
+          for ROOT in infra/bootstrap infra/account/snowflake infra/envs/*/ infra/envs/*/snowflake infra/envs/*/pipelines infra/envs/*/dashboard infra/shared/*/; do
             echo "::group::$ROOT"
             terraform -chdir="$ROOT" init -backend=false -input=false >/dev/null
             terraform -chdir="$ROOT" validate -no-color

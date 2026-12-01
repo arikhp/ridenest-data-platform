@@ -214,15 +214,3 @@ models:
         data_tests:
           - accepted_values:
               arguments: { values: ["clear", "cloudy", "fog", "rain", "snow", "storm", "other"] }
-
-  - name: hf_telemetry_readings
-    description: "ScootTrack Live (1 Hz, Tel Aviv): one row per reading, flattened from BRONZE.RAW_HF_TELEMETRY uploads. Dynamic Table on WH_<ENV>_STREAM (a view in PR CI)."
-    columns:
-      - { name: reading_id, description: "vehicle_id + reading second; unique within a load session.", data_tests: [not_null] }
-      - { name: vehicle_id, data_tests: [not_null] }
-      - { name: reading_ts_utc, data_tests: [not_null] }
-      - name: status
-        data_tests:
-          - accepted_values:
-              arguments: { values: ["parked", "riding", "fallen"] }
-

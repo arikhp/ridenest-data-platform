@@ -5,7 +5,6 @@ import { LogoMark, Wordmark } from "./Logo";
 export const SECTIONS = [
   { id: "overview", label: "Overview", icon: "overview" },
   { id: "live", label: "Right now", icon: "live" },
-  { id: "safety", label: "Live safety", icon: "shield" },
   { id: "map", label: "Map", icon: "map" },
   { id: "revenue", label: "Revenue", icon: "revenue" },
   { id: "fleet", label: "Fleet", icon: "fleet" },

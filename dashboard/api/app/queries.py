@@ -115,26 +115,3 @@ select vehicle_id, vehicle_type, lat, lon, status, battery_pct, reading_at_utc
 from exec_fleet_positions_live
 where city_code = %(city)s
 """
-
-# ---- Live safety (1 Hz Tel Aviv stream, load sessions; dbt models/gold/hf). Views anchor on the newest minute of
-# data, so between sessions they show the last session. No rider data: vehicle ids, positions and sensor values only.
-SAFETY_LIVE = """
-select as_of_utc, is_live, vehicles_reporting, vehicles_riding, avg_riding_speed_kmh, readings_last_minute,
-       crashes_60m, thefts_60m, tayelet_speeding_60m, battery_pack_60m
-from exec_hf_live
-"""
-
-SAFETY_TREND = """
-select minute_utc, vehicles_reporting, vehicles_riding, readings, avg_riding_speed_kmh
-from exec_hf_trend order by minute_utc
-"""
-
-SAFETY_ALERTS = """
-select alert_type, severity, vehicle_id, first_seen_utc, lat, lon, peak_value
-from exec_hf_alerts_recent order by severity_rank, first_seen_utc desc limit 50
-"""
-
-SAFETY_POSITIONS = """
-select vehicle_id, lat, lon, status, is_locked, battery_pct, max_speed_kmh, alert_type
-from exec_hf_positions
-"""
