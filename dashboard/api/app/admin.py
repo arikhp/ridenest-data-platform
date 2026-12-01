@@ -21,6 +21,8 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
 
+from .purposes import purpose
+
 DAILY_MAX_MIN = 26 * 60
 LAYERS = ("INGESTION", "BRONZE", "SILVER", "GOLD")
 # Schedules that run in each env; dynamic tables are scheduled by Snowflake itself everywhere.
@@ -244,6 +246,11 @@ def build(
 
     for v in views:
         resolve(v)
+
+    comments = {(t["table_schema"], t["table_name"]): t.get("comment") for t in tables}
+    comments |= {(p["pipe_schema"], p["pipe_name"]): p.get("comment") for p in pipes}
+    for o in objects.values():
+        o["purpose"] = purpose(o["name"], o["kind"], comments.get((o["schema"], o["name"])))
 
     order = {layer: i for i, layer in enumerate(LAYERS)}
     rows = sorted(objects.values(), key=lambda o: (order.get(o["layer"], 9), o["kind"] == "view", o["name"]))

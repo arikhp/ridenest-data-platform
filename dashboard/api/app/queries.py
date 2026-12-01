@@ -151,13 +151,13 @@ where city_code = %(city)s and searching_sessions > 0
 # ---- Admin screen: Snowflake object metadata (no business data). The BI role sees BRONZE/SILVER objects and pipes
 # through metadata-only grants (REFERENCES / MONITOR), so these return structure and timestamps, never rows.
 ADMIN_TABLES = """
-select table_schema, table_name, table_type, is_dynamic, last_altered, row_count
+select table_schema, table_name, table_type, is_dynamic, last_altered, row_count, comment
 from information_schema.tables
 where table_schema in ('BRONZE', 'SILVER', 'GOLD')
 """
 
 ADMIN_PIPES = """
-select pipe_catalog, pipe_schema, pipe_name
+select pipe_catalog, pipe_schema, pipe_name, comment
 from information_schema.pipes
 """
 

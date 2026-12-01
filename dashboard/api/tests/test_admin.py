@@ -125,3 +125,15 @@ def test_snowsight_links_point_at_the_object_page():
         "https://app.snowflake.com/qkvpwrb/gb28666/#/data/databases/RIDENEST_DEV/schemas/GOLD/dynamic-table/APP_SESSIONS"
     )
     assert admin.snowsight_url("", "RIDENEST_DEV", "GOLD", "X", "view") is None
+
+
+def test_every_object_gets_an_operational_purpose():
+    tables = [
+        t("GOLD", "FCT_TRIPS", 60),
+        t("GOLD", "NEW_MART", 60) | {"comment": "Brand new mart. Second sentence."},
+        t("GOLD", "OTHER", 60),
+    ]
+    out = by_name(admin.build("prod", NOW, tables, [pipe("PIPE_APP_EVENTS", 5)], [], {}))
+    assert out["FCT_TRIPS"]["purpose"].startswith("Every valid trip")  # curated sentence
+    assert out["NEW_MART"]["purpose"] == "Brand new mart."  # first sentence of the Snowflake comment
+    assert out["OTHER"]["purpose"] and out["PIPE_APP_EVENTS"]["purpose"]  # generic fallback / curated

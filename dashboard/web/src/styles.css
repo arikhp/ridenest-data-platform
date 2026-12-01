@@ -396,3 +396,8 @@ button.fbox:hover, button.fbox:focus-visible { outline: none; box-shadow: 0 0 0 
 .flow-legend span { display: inline-flex; align-items: center; gap: 6px; }
 .flow-legend i { width: 18px; height: 3px; border-radius: 2px; }
 .lg-ok { background: var(--ok); } .lg-late { background: var(--stale); } .lg-idle { background: var(--border); }
+.atip { gap: 8px; }
+.atip-purpose { display: flex; align-items: flex-start; gap: 8px; font-size: 13.5px; line-height: 1.45; color: var(--text); }
+.atip-purpose svg, .atip-line svg { flex: none; margin-top: 2px; color: var(--primary); }
+.atip-line { display: flex; align-items: flex-start; gap: 8px; font-size: 12.5px; color: var(--muted); }
+.atip em svg { flex: none; }
