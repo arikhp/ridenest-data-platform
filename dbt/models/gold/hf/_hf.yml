@@ -38,6 +38,20 @@ models:
           - accepted_values:
               arguments: { values: ["critical", "high", "medium", "low"] }
 
+  - name: hf_vehicle_minute_history
+    description: Persistent per-minute history (hf_vehicle_minute keeps only what the 7-day raw retention leaves). Appended nightly.
+    config: { meta: { domain: fleet } }
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments: { combination_of_columns: ["vehicle_id", "minute_utc"] }
+
+  - name: hf_alerts_history
+    description: Persistent alert history (see hf_vehicle_minute_history). Appended nightly.
+    config: { meta: { domain: fleet } }
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments: { combination_of_columns: ["alert_type", "vehicle_id", "minute_utc"] }
+
   - name: exec_hf_live
     description: "Dashboard 'Live safety' header: one row as of the newest minute of data (is_live = data from the last 3 minutes)."
     config: { meta: { domain: fleet } }

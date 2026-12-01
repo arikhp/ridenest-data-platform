@@ -1,7 +1,9 @@
 {{ config(materialized='view') }}
 -- Per-minute fleet activity over the hour before the newest minute of data.
 with anchor as (
+    -- newest COMPLETE minute: the newest one is still filling (or was cut off when the session stopped)
     select max(minute_utc) as minute_utc from {{ ref('hf_vehicle_minute') }}
+    where minute_utc < (select max(minute_utc) from {{ ref('hf_vehicle_minute') }})
 )
 
 select
