@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useMemo, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import type { City, CityRevenueRow, DailyRow, FleetRow, Freshness, Live, MaintenanceRow, Me, MonthlyRow, RetentionRow, Summary, ZoneRow } from "./api";
 import { DailyTrend, FleetEfficiency, MaintenanceByIssue, MonthlyRevenue, RetentionCurves } from "./charts";
 import { Badge, Card, Kpi, Segmented, State } from "./components";
@@ -41,6 +41,15 @@ export default function App() {
   }, [theme]);
   const [preset, setPreset] = useState<Preset>("30");
   const [city, setCity] = useState<City>("ALL");
+  // The filter bar sticks under the (sticky) top bar: publish the top bar's height as --topbar-h.
+  const topbar = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const el = topbar.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(() => document.documentElement.style.setProperty("--topbar-h", `${el.offsetHeight}px`));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
   const fresh = useApi<Freshness>("/api/freshness", {}, LIVE_POLL_MS);
   const me = useApi<Me>("/api/me", {});
   const last = fresh.data?.last_day;
@@ -74,7 +83,7 @@ export default function App() {
       <Welcome name={userName} ready={!!summary.data && !me.loading} asOf={last ? dayLong(last) : undefined} />
       <Sidebar theme={theme} onTheme={() => setTheme(theme === "light" ? "dark" : "light")} user={userName} />
       <div className="main">
-        <header className="topbar">
+        <header className="topbar" ref={topbar}>
           <div className="topbar-title">
             <span className="topbar-logo"><LogoMark size={32} /></span>
             <h1>Executive Dashboard</h1>
@@ -91,6 +100,9 @@ export default function App() {
           <div className="filters">
             <Segmented label="Period" icon="calendar" value={preset} options={PRESETS} onChange={setPreset} />
             <Segmented label="City" icon="pin" value={city} options={CITIES} onChange={setCity} />
+            {summary.loading && summary.data && (
+              <span className="updating" role="status"><span className="spin" aria-hidden />Updating {CITY_NAME[city]}…</span>
+            )}
             <span className="period">
               {fresh.data && (
                 <Badge status={overall} icon="database" title={fresh.data.sources.map(describe).join("\n")}>
@@ -100,7 +112,7 @@ export default function App() {
             </span>
           </div>
 
-          <section id="overview" className="kpis">
+          <section id="overview" className={`kpis ${summary.loading && summary.data ? "is-updating" : ""}`}>
             <Kpi icon={<Icon name="money" size={18} />} label="Collected revenue" value={eurCompact(cur?.collected_eur)} delta={change(cur?.collected_eur, prior?.collected_eur)} caption={vsLabel} />
             <Kpi icon={<Icon name="route" size={18} />} label="Trips" value={num(cur?.trips)} delta={change(cur?.trips, prior?.trips)} caption={vsLabel} />
             <Kpi icon={<Icon name="riders" size={18} />} label="Active riders / day" value={num(cur?.avg_daily_active_riders)} delta={change(cur?.avg_daily_active_riders, prior?.avg_daily_active_riders)} caption={vsLabel} />

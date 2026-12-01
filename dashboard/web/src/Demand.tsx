@@ -51,7 +51,8 @@ export default function Demand({ city }: { city: City }) {
       <State loading={d.loading} error={d.error} empty={!day} height={140}
         emptyText="The app clickstream has not been modelled yet. It fills every 30 minutes once the pipeline runs.">
         {day && (
-          <>
+          <div className={d.loading ? "is-updating" : ""} aria-busy={d.loading}>
+            {d.loading && <span className="updating demand-updating" role="status"><span className="spin" aria-hidden />Updating {CITY_NAME[city]}…</span>}
             <div className="demand-tiles">
               {TILES.map((t) => (
                 <div key={t.label} className={`dtile ${t.tone === "bad" ? "bad" : ""}`}>
@@ -86,7 +87,7 @@ export default function Demand({ city }: { city: City }) {
             <Suspense fallback={<div className="state skeleton" style={{ minHeight: 380 }} />}>
               <DemandMap city={city} />
             </Suspense>
-          </>
+          </div>
         )}
       </State>
     </Card>
