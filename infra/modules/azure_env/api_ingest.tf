@@ -147,11 +147,10 @@ resource "azurerm_function_app_flex_consumption" "ingest" {
     STATE_BLOB_URL    = azurerm_storage_account.functions.primary_blob_endpoint
     # dev: no schedule, data only through GET /api/backfill (api-backfill.yml)
     "AzureWebJobs.ingest_timer.Disabled" = var.ingest_schedule_enabled ? "false" : "true"
-    # On-time GitHub workflow triggers (nightly daily.yml, hourly streaming-health.yml): one env only (prod), since
-    # the nightly run covers preprod and prod together. Token: Key Vault secret github-dispatch-token (set by hand;
-    # until it exists the functions log a warning and do nothing).
-    "AzureWebJobs.nightly_dispatch.Disabled" = var.workflow_scheduler_enabled ? "false" : "true"
-    "AzureWebJobs.health_dispatch.Disabled"  = var.workflow_scheduler_enabled ? "false" : "true"
+    # On-time GitHub workflow triggers (nightly daily.yml at 02:30 UTC, hourly streaming-health.yml): the 10-minute
+    # ingest_timer dispatches them when due (ridenest_ingest/scheduler.py). One env only (prod), since the nightly run
+    # covers preprod and prod together. Token: Key Vault secret github-dispatch-token (set by hand).
+    WORKFLOW_SCHEDULER_ENABLED = var.workflow_scheduler_enabled ? "true" : "false"
     }, var.workflow_scheduler_enabled ? {
     GITHUB_REPO           = var.github_repo
     GITHUB_DISPATCH_TOKEN = "@Microsoft.KeyVault(VaultName=${azurerm_key_vault.this.name};SecretName=github-dispatch-token)"
