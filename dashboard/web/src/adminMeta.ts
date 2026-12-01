@@ -32,7 +32,7 @@ export function bottomLine(objects: AdminObject[], env: string): { tone: "ok" | 
   if (idle > ok) {
     return { tone: "idle", icon: "pause", text: `Nothing is late. In ${env || "this environment"} only ${ok} objects refresh by themselves; the other ${idle} load only when we run them by hand.` };
   }
-  return { tone: "ok", icon: "check", text: `All good: ${ok} of ${objects.length} objects are on time${idle ? `, ${idle} have no clock to check` : ""}.` };
+  return { tone: "ok", icon: "check", text: `All good: ${ok} of ${objects.length} objects are on time${idle ? `, ${idle} ${idle === 1 ? "has" : "have"} no clock to check` : ""}.` };
 }
 
 export const KIND: Record<ObjectKind, { label: string; icon: IconName }> = {

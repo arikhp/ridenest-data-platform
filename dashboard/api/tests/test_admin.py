@@ -137,3 +137,9 @@ def test_every_object_gets_an_operational_purpose():
     assert out["FCT_TRIPS"]["purpose"].startswith("Every valid trip")  # curated sentence
     assert out["NEW_MART"]["purpose"] == "Brand new mart."  # first sentence of the Snowflake comment
     assert out["OTHER"]["purpose"] and out["PIPE_APP_EVENTS"]["purpose"]  # generic fallback / curated
+
+
+def test_objects_carry_their_schedule_for_the_countdowns():
+    out = by_name(admin.build("prod", NOW, [t("GOLD", "FCT_TRIPS", 60)], [pipe("PIPE_API_WEATHER", 5)], [], {}))
+    assert (out["FCT_TRIPS"]["schedule"], out["FCT_TRIPS"]["cadence_minutes"]) == ("batch", 1440)
+    assert (out["PIPE_API_WEATHER"]["schedule"], out["PIPE_API_WEATHER"]["cadence_minutes"]) == ("stream", 10)

@@ -34,7 +34,7 @@ describe("bottom line", () => {
   });
   it("explains a mostly unscheduled env and an all-good one", () => {
     expect(bottomLine([o({ status: "on_demand" }), o({ status: "on_demand" }), o({})], "dev").tone).toBe("idle");
-    expect(bottomLine([o({}), o({ status: "untracked" })], "prod").text).toBe("All good: 1 of 2 objects are on time, 1 have no clock to check.");
+    expect(bottomLine([o({}), o({ status: "untracked" })], "prod").text).toBe("All good: 1 of 2 objects are on time, 1 has no clock to check.");
   });
 });
 

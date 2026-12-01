@@ -62,6 +62,7 @@ class Rule:
     schedule: str  # stream | app | dynamic | batch
     expected: str
     max_age_min: int
+    cadence_min: int  # how often it is expected to refresh (drives the "next refresh" countdown on the screen)
 
 
 def _ts(v: Any) -> datetime | None:
@@ -75,12 +76,12 @@ def _ts(v: Any) -> datetime | None:
 def rule_for(kind: str, name: str, target_lag_sec: int | None = None) -> Rule:
     if kind == "dynamic_table":
         lag = max(1, round((target_lag_sec or 1800) / 60))
-        return Rule("dynamic", f"every {lag} min", 2 * lag)
+        return Rule("dynamic", f"every {lag} min", 2 * lag, lag)
     if "APP_EVENTS" in name and (kind == "pipe" or name.startswith("RAW_")):
-        return Rule("app", "every 30 min", 75)
+        return Rule("app", "every 30 min", 75, 30)
     if kind == "pipe" or name.startswith("RAW_API_"):
-        return Rule("stream", "every 10 min", 30)
-    return Rule("batch", "nightly 02:30 UTC", DAILY_MAX_MIN)
+        return Rule("stream", "every 10 min", 30, 10)
+    return Rule("batch", "nightly 02:30 UTC", DAILY_MAX_MIN, 24 * 60)
 
 
 def _age(now: datetime, at: datetime | None) -> int | None:
@@ -165,6 +166,8 @@ def build(
             "refreshed_at": at.isoformat() if at else None,
             "expected": rule.expected,
             "max_age_minutes": rule.max_age_min,
+            "schedule": rule.schedule,
+            "cadence_minutes": rule.cadence_min,
             **judge(env, rule, at, now, _pipe_failure(st)),
         }
 
@@ -189,6 +192,8 @@ def build(
             "refreshed_at": at.isoformat() if at else None,
             "expected": rule.expected,
             "max_age_minutes": rule.max_age_min,
+            "schedule": rule.schedule,
+            "cadence_minutes": rule.cadence_min,
             "rows": t.get("row_count"),
             **judge(env, rule, at, now, _dt_failure(d) if is_dt else None),
         }
@@ -237,6 +242,8 @@ def build(
             "refreshed_at": oldest.isoformat() if oldest else None,
             "expected": "live",
             "max_age_minutes": None,
+            "schedule": "view",
+            "cadence_minutes": None,
             "status": status,
             "note": note,
             "age_minutes": _age(now, oldest),

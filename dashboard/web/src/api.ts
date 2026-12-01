@@ -43,7 +43,7 @@ export type ObjectStatus = "ok" | "late" | "on_demand" | "untracked";
 export interface AdminObject {
   layer: "INGESTION" | "BRONZE" | "SILVER" | "GOLD"; schema: string; name: string; kind: ObjectKind; about: string;
   refreshed_at: string | null; age_minutes: number | null; expected: string; max_age_minutes: number | null;
-  status: ObjectStatus; note: string; rows?: number | null; sources?: string[]; url?: string | null; purpose?: string;
+  status: ObjectStatus; note: string; rows?: number | null; sources?: string[]; url?: string | null; purpose?: string; schedule?: "stream" | "app" | "dynamic" | "batch" | "view"; cadence_minutes?: number | null;
 }
 export interface AdminData {
   env: string; checked_at: string; warnings: string[];

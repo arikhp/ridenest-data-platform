@@ -401,3 +401,14 @@ button.fbox:hover, button.fbox:focus-visible { outline: none; box-shadow: 0 0 0 
 .atip-purpose svg, .atip-line svg { flex: none; margin-top: 2px; color: var(--primary); }
 .atip-line { display: flex; align-items: flex-start; gap: 8px; font-size: 12.5px; color: var(--muted); }
 .atip em svg { flex: none; }
+.admin-clocks { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+.badge.live-clock { font-variant-numeric: tabular-nums; font-weight: 600; }
+.badge.live-clock svg { color: var(--primary); }
+.bl-next { display: inline-flex; align-items: center; gap: 6px; margin-top: 6px; font-size: 13px; font-weight: 500; }
+.bl-next svg { flex: none; }
+.next-ok { color: var(--text); } .next-ok svg { color: var(--ok); }
+.next-warn { color: #b45309; } .next-warn svg { color: #d97706; }
+.next-late { color: var(--stale); font-weight: 600; } .next-late svg { color: var(--stale); }
+.next-idle { color: var(--muted); }
+.bottom-line > span:last-child { display: flex; flex-direction: column; }
+:root[data-theme="dark"] .next-warn { color: #fbbf24; }
