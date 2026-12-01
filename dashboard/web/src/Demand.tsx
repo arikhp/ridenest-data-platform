@@ -13,16 +13,32 @@ import { useApi } from "./useApi";
 const POLL_MS = 10 * 60_000;
 const DemandMap = lazy(() => import("./DemandMap"));
 
-type Tile = { icon: IconName; label: string; value: (p: DemandPeriod) => string; hint: string; tone?: "bad" };
+type Tile = { icon: IconName; label: string; value: (p: DemandPeriod) => string; what: string; how: string; tone?: "bad" };
+// Tooltip text: what it means (plain words), then the exact rule. Same logic as dbt models/gold/demand/exec_demand_summary.sql.
 const TILES: Tile[] = [
-  { icon: "route", label: "Lost rides", value: (p) => num(p.est_lost_rides), hint: "Searches with no scooter within 200 m × how often a served search becomes a ride", tone: "bad" },
-  { icon: "money", label: "Lost revenue", value: (p) => eurCompact(p.est_lost_revenue_eur), hint: "Lost rides × average fare in the same city", tone: "bad" },
-  { icon: "check", label: "App → ride", value: (p) => pct(p.app_to_ride_rate), hint: "Rides ÷ app sessions" },
-  { icon: "pin", label: "Searches with no scooter near", value: (p) => pct(p.unmet_search_rate), hint: "Searching sessions whose nearest scooter was over 200 m away" },
-  { icon: "lock", label: "Unlock failures", value: (p) => pct(p.unlock_failure_rate), hint: "Failed unlock attempts ÷ all attempts" },
-  { icon: "money", label: "Payment failures", value: (p) => pct(p.payment_failure_rate), hint: "Failed payments ÷ all payments" },
-  { icon: "alert", label: "App errors per 1,000 sessions", value: (p) => dec1(p.app_errors_per_1k_sessions), hint: "Error events per 1,000 app sessions" },
+  { icon: "route", label: "Lost rides", value: (p) => num(p.est_lost_rides), tone: "bad",
+    what: "Rides we probably lost because a rider searched and the nearest scooter was more than 200 m away, so they gave up.",
+    how: "unmet sessions × (rides ÷ served sessions). Unmet = searched, nearest scooter > 200 m. Served = searched, scooter within 200 m: the share of those that rode is applied to the unmet ones." },
+  { icon: "money", label: "Lost revenue", value: (p) => eurCompact(p.est_lost_revenue_eur), tone: "bad",
+    what: "What those lost rides would have paid us.",
+    how: "lost rides × average fare of the rides in the same city and period, in EUR (Tel Aviv fares converted from ILS at the reference rate)." },
+  { icon: "check", label: "App → ride", value: (p) => pct(p.app_to_ride_rate),
+    what: "Out of every 100 app sessions, how many ended in a ride.",
+    how: "rides ÷ app sessions. A session runs from opening the app until it goes to the background." },
+  { icon: "pin", label: "Searches with no scooter near", value: (p) => pct(p.unmet_search_rate),
+    what: "How often a rider looked for a scooter and the closest one was too far to walk to.",
+    how: "unmet sessions ÷ searching sessions. Unmet: the nearest available scooter at search time was more than 200 m away." },
+  { icon: "lock", label: "Unlock failures", value: (p) => pct(p.unlock_failure_rate),
+    what: "How often a scooter refused to unlock: offline, battery too low, or payment declined.",
+    how: "failed unlock attempts ÷ all unlock attempts. Retries count as separate attempts, so a ride can follow a failed attempt." },
+  { icon: "money", label: "Payment failures", value: (p) => pct(p.payment_failure_rate),
+    what: "How often charging the rider after a ride failed.",
+    how: "failed payments ÷ all payments (one payment per finished ride)." },
+  { icon: "alert", label: "App errors per 1,000 sessions", value: (p) => dec1(p.app_errors_per_1k_sessions),
+    what: "Crashes and failed screens in the app. A sudden jump usually means an outage.",
+    how: "app error events ÷ app sessions × 1,000." },
 ];
+const SCOPE = "Big number: last 24 hours of data; caption: last hour. From the app clickstream, refreshed every 30 minutes.";
 
 export default function Demand({ city }: { city: City }) {
   const d = useApi<DemandData>("/api/demand", { city }, POLL_MS);
@@ -46,8 +62,20 @@ export default function Demand({ city }: { city: City }) {
           <>
             <div className="demand-tiles">
               {TILES.map((t) => (
-                <div key={t.label} className={`dtile ${t.tone === "bad" ? "bad" : ""}`} title={t.hint}>
-                  <div className="dtile-top"><span className="dtile-icon" aria-hidden><Icon name={t.icon} size={16} /></span><span>{t.label}</span></div>
+                <div key={t.label} className={`dtile ${t.tone === "bad" ? "bad" : ""}`}>
+                  <div className="dtile-top">
+                    <span className="dtile-icon" aria-hidden><Icon name={t.icon} size={16} /></span>
+                    <span className="dtile-label">{t.label}</span>
+                    <span className="tip">
+                      <button type="button" className="tip-btn" aria-label={`How "${t.label}" is calculated`} aria-describedby={`tip-${t.icon}-${t.label.length}`}><Icon name="info" size={15} /></button>
+                      <span role="tooltip" id={`tip-${t.icon}-${t.label.length}`} className="tip-box">
+                        <strong>{t.label}</strong>
+                        <span>{t.what}</span>
+                        <code>{t.how}</code>
+                        <em>{SCOPE}</em>
+                      </span>
+                    </span>
+                  </div>
                   <div className="dtile-value">{t.value(day)}</div>
                   <div className="dtile-cap">last 24 h{hour ? ` · last hour ${t.value(hour)}` : ""}</div>
                 </div>
