@@ -31,8 +31,9 @@ function useActiveSection(): string {
   return active;
 }
 
-export default function Sidebar({ theme, onTheme, user }: { theme: "light" | "dark"; onTheme: () => void; user: string }) {
-  const active = useActiveSection();
+export default function Sidebar({ theme, onTheme, user, screen = "exec" }: { theme: "light" | "dark"; onTheme: () => void; user: string; screen?: "exec" | "admin" }) {
+  const section = useActiveSection();
+  const active = screen === "admin" ? "admin" : section;
   const initials = user.split(/[\s@._-]+/).filter(Boolean).slice(0, 2).map((p) => p[0]!.toUpperCase()).join("") || "?";
   return (
     <aside className="side">
@@ -43,6 +44,12 @@ export default function Sidebar({ theme, onTheme, user }: { theme: "light" | "da
             <Icon name={s.icon} /><span>{s.label}</span>
           </a>
         ))}
+      </nav>
+      <nav className="side-nav side-admin" aria-label="Admin">
+        <span className="side-label">Admin</span>
+        <a href="#admin" className={active === "admin" ? "on" : ""} aria-current={active === "admin" ? "page" : undefined}>
+          <Icon name="shield" /><span>Data health</span>
+        </a>
       </nav>
       <div className="side-foot">
         <button className="side-btn" onClick={onTheme} aria-label={theme === "light" ? "Switch to dark theme" : "Switch to light theme"}>

@@ -9,13 +9,14 @@ import base64
 import binascii
 import json
 import logging
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, timedelta
 from typing import Annotated, Any
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
+from . import admin
 from . import queries as q
 from .cache import TTLCache
 from .db import QueryRunner, Snowflake
@@ -266,6 +267,48 @@ def demand_hex(db: Db, map_city: Annotated[MapCity, Query(alias="map_city")]):
         for r in rows
     ]
     return {"city": map_city, "geojson": {"type": "FeatureCollection", "features": features}}
+
+
+@app.get("/api/admin/objects")
+def admin_objects(db: Db):
+    """Admin screen: every pipe, table, dynamic table and view of this env with its last refresh and status.
+    Each metadata query is optional: if the role can't see one kind yet, the others still show."""
+    ttl = settings.live_cache_ttl_s
+    warnings: list[str] = []
+
+    def safe(sql: str, what: str, ttl_s: float = ttl, warn: bool = True, **params: Any) -> list[dict[str, Any]]:
+        try:
+            return run(db, sql, ttl=ttl_s, **params)
+        except Exception as exc:  # noqa: BLE001 - shown on the screen instead of failing the whole page
+            log.warning("admin metadata %s failed: %s", what, exc)
+            if warn:
+                warnings.append(f"Could not read {what}.")
+            return []
+
+    tables = safe(q.ADMIN_TABLES, "tables")
+    pipes = safe(q.ADMIN_PIPES, "pipes")
+    for p in pipes:
+        fq = f"{p['pipe_catalog']}.{p['pipe_schema']}.{p['pipe_name']}"
+        st = safe(q.ADMIN_PIPE_STATUS, f"the status of {p['pipe_name']}", pipe=fq)
+        p["status"] = st[0]["status"] if st else None
+    dynamic = safe(q.ADMIN_DYNAMIC_TABLES, "dynamic tables")
+    refs: dict[tuple[str, str], list[tuple[str, str]]] = {}
+    for t in tables:
+        if t.get("table_type") == "VIEW":
+            key = (t["table_schema"], t["table_name"])
+            rows = safe(
+                q.ADMIN_VIEW_REFS,
+                f"what {key[1]} reads",
+                3600,
+                False,
+                database=settings.snowflake_database,
+                schema=key[0],
+                name=key[1],
+            )
+            refs[key] = [(r["referenced_schema_name"], r["referenced_object_name"]) for r in rows]
+    out = admin.build(settings.env, datetime.now(UTC), tables, pipes, dynamic, refs)
+    out["warnings"] = warnings
+    return out
 
 
 # ---- React build (dashboard/web/dist), with SPA fallback ----

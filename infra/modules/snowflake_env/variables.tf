@@ -58,3 +58,9 @@ variable "demand_credit_quota" {
   default     = 15
   description = "Monthly credit cap of WH_<ENV>_DEMAND (app clickstream Dynamic Tables, 30-minute lag); hard suspend at 100%."
 }
+
+variable "admin_screen_enabled" {
+  description = "Metadata-only grants for the dashboard Admin screen (admin_monitor.tf). Rolled out env by env."
+  type        = bool
+  default     = false
+}
