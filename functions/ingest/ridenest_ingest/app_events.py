@@ -17,7 +17,7 @@ Deterministic: every value is a function of (seed, window, city, session number)
 identical files and a window can be regenerated. A session belongs to the window it starts in (its later events,
 e.g. a ride ending after the window, are in the same file).
 
-Files: bronze/raw/app_events/yyyy/MM/dd/HH/app_events_<city>_<yyyymmddTHHMM>.json.gz  -> Event Grid -> Snowpipe.
+Files: bronze/raw/app_events/yyyy/MM/dd/HH/app_events_<city>_<yyyymmddTHHMM>_<version>.json.gz -> Event Grid -> Snowpipe.
 """
 
 from __future__ import annotations
@@ -39,6 +39,9 @@ CITY_TZ = {"TLV": "Asia/Jerusalem", "BER": "Europe/Berlin", "LIS": "Europe/Lisbo
 OS = (("ios", 0.46), ("android", 0.54))
 FAIL_REASONS = (("iot_offline", 0.45), ("low_battery", 0.35), ("payment_declined", 0.20))
 ERRORS = ("E_MAP_TILE", "E_API_TIMEOUT", "E_PAYMENT_SDK", "E_BLE_UNLOCK")
+# Bumped whenever the generator's output changes: new file names, so Snowpipe loads a regenerated window
+# (it never reloads a file name it has seen). v2 (2026-12-01): unmet demand tuned to ~20-28% a day, 35-38% at peaks.
+GENERATOR_VERSION = "v2"
 
 
 def unit(*parts) -> float:
@@ -87,7 +90,7 @@ def floor_window(ts: datetime) -> datetime:
 
 
 def blob_path(city: str, window: datetime) -> str:
-    return f"raw/app_events/{window:%Y/%m/%d/%H}/app_events_{city}_{window:%Y%m%dT%H%M}.json.gz"
+    return f"raw/app_events/{window:%Y/%m/%d/%H}/app_events_{city}_{window:%Y%m%dT%H%M}_{GENERATOR_VERSION}.json.gz"
 
 
 def plan_dates(window: datetime) -> list[str]:
@@ -104,8 +107,8 @@ def plan_dates(window: datetime) -> list[str]:
 def unmet_share(city: str, local: datetime, zone_shortage: float) -> float:
     """Share of extra searches that find no scooter within 200 m: worst in the commute peaks, in short zones."""
     h = local.hour + local.minute / 60
-    peak = 0.9 * math.exp(-((h - 8.5) ** 2) / 1.2) + 0.8 * math.exp(-((h - 18.0) ** 2) / 2.0)
-    return min(1.2, (0.12 + peak) * zone_shortage)
+    peak = 0.24 * math.exp(-((h - 8.5) ** 2) / 1.2) + 0.21 * math.exp(-((h - 18.0) ** 2) / 2.0)
+    return min(0.6, (0.035 + peak) * zone_shortage)
 
 
 def _iso(ts: datetime) -> str:
@@ -245,7 +248,7 @@ def _city_sessions(seed: int, window: datetime, city: str, czones: list, ctrips:
                     t = map_views(sess, t0, lat, lon, rng.randint(2, 5), 20, 50)
                 elif kind == "unmet":
                     t = map_views(sess, t0, lat, lon, rng.randint(2, 5), 0, 6)
-                    for _ in range(rng.randint(1, 3)):
+                    for _ in range(rng.randint(1, 2)):
                         t += timedelta(seconds=rng.uniform(5, 30))
                         emit("search", t, sess, lat=lat, lon=lon, nearest_vehicle_m=rng.randint(220, 1100))
                 elif kind == "near_abandon":

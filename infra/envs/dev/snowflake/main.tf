@@ -119,6 +119,7 @@ module "snowflake" {
   monthly_credit_quota           = var.credit_quota
   transformer_can_create_schemas = true # per-PR dbt schemas
   service_user_public_keys       = { for k, key in tls_private_key.svc : k => trimspace(replace(replace(key.public_key_pem, "-----BEGIN PUBLIC KEY-----", ""), "-----END PUBLIC KEY-----", "")) }
+  demand_credit_quota            = 3 # WH_DEV_DEMAND: app clickstream Dynamic Tables (~0.4 credits/day/env expected)
   bi_user = {
     password       = random_password.bi.result
     rsa_public_key = trimspace(replace(replace(tls_private_key.bi.public_key_pem, "-----BEGIN PUBLIC KEY-----", ""), "-----END PUBLIC KEY-----", ""))
