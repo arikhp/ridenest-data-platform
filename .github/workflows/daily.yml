@@ -130,6 +130,20 @@ jobs:
             --subscription-id "${{ secrets.AZURE_SUBSCRIPTION_ID }}" | tee "$RUNNER_TEMP/gen.log"
           echo "- generator: $(grep -E '^done in' "$RUNNER_TEMP/gen.log")" >> "$GITHUB_STEP_SUMMARY"
 
+      - name: Trip plans for today and tomorrow (app clickstream)
+        shell: bash
+        run: |
+          set -euo pipefail
+          # The ingest Function builds the 30-minute app clickstream around the real trips of each day
+          # (functions/ingest/ridenest_ingest/app_events.py). Same seed and Generator.day as tonight's batch, so the
+          # trips reconcile exactly. Tomorrow too: Tel Aviv's day starts at 22:00 UTC.
+          for D in $(date -u -d "$RUN_DATE + 1 day" +%F) $(date -u -d "$RUN_DATE + 2 days" +%F); do
+            python generator/ridenest_gen.py --profile "$PROFILE" --export-trip-plan "$D" "$RUNNER_TEMP/plan-$D.json"
+            az storage blob upload --auth-mode login --account-name "stridenest${ENV}${SFX}" -c bronze \
+              -n "plan/trips/$D.json" -f "$RUNNER_TEMP/plan-$D.json" --overwrite -o none --only-show-errors
+          done
+          echo "- trip plans published for $(date -u -d "$RUN_DATE + 1 day" +%F) and $(date -u -d "$RUN_DATE + 2 days" +%F)" >> "$GITHUB_STEP_SUMMARY"
+
       - name: 2/3 Data Factory PL_INGEST_DAILY
         shell: bash
         run: |

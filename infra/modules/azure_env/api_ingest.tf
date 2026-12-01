@@ -263,6 +263,36 @@ resource "azurerm_eventgrid_system_topic_event_subscription" "snowpipe_api" {
   depends_on = [time_sleep.eventgrid_queue_role]
 }
 
+# App clickstream files (30-minute micro-batches, gzip NDJSON) -> the same queue -> PIPE_APP_EVENTS.
+resource "azurerm_eventgrid_system_topic_event_subscription" "snowpipe_app_events" {
+  name                 = "evgs-snowpipe-app-events"
+  system_topic         = azurerm_eventgrid_system_topic.lake.name
+  resource_group_name  = data.azurerm_resource_group.rg.name
+  included_event_types = ["Microsoft.Storage.BlobCreated"]
+
+  subject_filter {
+    subject_begins_with = "/blobServices/default/containers/bronze/blobs/raw/app_events/"
+    subject_ends_with   = ".json.gz"
+  }
+
+  delivery_identity {
+    type = "SystemAssigned"
+  }
+
+  storage_queue_endpoint {
+    storage_account_id                    = azurerm_storage_account.lake.id
+    queue_name                            = azurerm_storage_queue.snowpipe.name
+    queue_message_time_to_live_in_seconds = 7 * 24 * 3600
+  }
+
+  retry_policy {
+    max_delivery_attempts = 30
+    event_time_to_live    = 1440
+  }
+
+  depends_on = [time_sleep.eventgrid_queue_role]
+}
+
 # ---------------- Alerting (optional e-mail) ----------------
 resource "azurerm_monitor_action_group" "ingest" {
   count               = var.alert_email == "" ? 0 : 1

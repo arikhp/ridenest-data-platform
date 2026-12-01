@@ -325,6 +325,9 @@ def main():
     p.add_argument("--export-fleet", metavar="PATH",
                    help="only write the fleet roster (vehicle id, city, home-zone centre) as JSON for the mock "
                         "telemetry API (functions/mock_api) and exit; touches no Azure resource")
+    p.add_argument("--export-trip-plan", nargs=2, metavar=("DATE", "PATH"),
+                   help="only write the trips of one (local) day as JSON for the app-events generator "
+                        "(functions/ingest/ridenest_ingest/app_events.py) and exit; touches no Azure resource")
     args = p.parse_args()
     prof = PROFILES[args.profile]
     for k in ("days", "riders", "vehicles"):
@@ -334,12 +337,43 @@ def main():
     if args.export_fleet:
         export_fleet(args, args.export_fleet)
         return
+    if args.export_trip_plan:
+        export_trip_plan(args, date.fromisoformat(args.export_trip_plan[0]), args.export_trip_plan[1])
+        return
 
     sub = args.subscription_id or sh("az", "account", "show", "--query", "id", "-o", "tsv")
     sfx = hashlib.sha1(sub.encode()).hexdigest()[:6]
     server = f"sql-ridenest-{args.env}-{sfx}"
     with temporary_firewall_rule(server):
         run(args, sfx, server)
+
+
+def export_trip_plan(args, d: date, path: str):
+    """The trips of local day `d`, exactly as the nightly batch will generate and load them (same seed, same
+    Generator.day), so the app clickstream built around them reconciles with the trips table. Written the night
+    before by daily.yml (for today and tomorrow: Tel Aviv's day starts at 22:00 UTC)."""
+    gen = Generator(args, d, d)
+    events, payments, _, _ = gen.day(d)
+    pay = {p[2]: p for p in payments}
+    started = {e["trip_id"]: e for e in events if e["event_type"] == "trip_started"}
+    ended = {e["trip_id"]: e for e in events if e["event_type"] == "trip_ended"}
+    utc = lambda ts: datetime.fromisoformat(ts).astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")  # noqa: E731
+    trips = []
+    for tid, st in sorted(started.items(), key=lambda kv: kv[1]["ts"]):
+        en, py = ended[tid], pay[tid]
+        trips.append(dict(trip_id=tid, rider_id=st["rider_id"], vehicle_id=st["vehicle_id"], city=st["city"],
+                          start_utc=utc(st["ts"]), end_utc=utc(en["ts"]), lat=st["lat"], lon=st["lon"],
+                          fare=en["fare_amount"], currency=en["currency"], app_version=en["app_version"],
+                          payment_method=py[5], payment_status=py[6]))
+    riders = {c: sorted(r["rider_id"] for r in gen.riders
+                        if r["home_city"] == c and r["signup_at"].date() <= d < r["_churn"]) for c in CITIES}
+    plan = dict(date=d.isoformat(), seed=args.seed, profile=args.profile,
+                zones=[dict(zone_id=z.zone_id, city=z.city, name=z.name, lat=z.lat, lon=z.lon) for z in gen.zones],
+                vehicles={c: sum(1 for v in gen.vehicles if v["city"] == c and v["commissioned_on"] <= d) for c in CITIES},
+                riders=riders, trips=trips)
+    with open(path, "w") as f:
+        json.dump(plan, f, separators=(",", ":"))
+    print(f"trip plan {d}: {len(trips)} trips, {sum(map(len, riders.values()))} active riders ({args.profile}) -> {path}")
 
 
 def export_fleet(args, path: str):
