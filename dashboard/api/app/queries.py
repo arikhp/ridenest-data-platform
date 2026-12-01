@@ -177,3 +177,17 @@ select referenced_schema_name, referenced_object_name
 from table(information_schema.get_object_references(
     database_name => %(database)s, schema_name => %(schema)s, object_name => %(name)s))
 """
+
+# Admin screen history (last 24 h): every file loaded into a BRONZE table (Snowpipe or COPY INTO), and every
+# dynamic-table refresh. Metadata only; needs the same MONITOR / REFERENCES grants as the object list.
+ADMIN_COPY_HISTORY = """
+select pipe_name, last_load_time, row_count, status
+from table(information_schema.copy_history(table_name => %(table)s, start_time => dateadd(hour, -24, current_timestamp())))
+"""
+
+ADMIN_DT_HISTORY = """
+select schema_name, name, state, refresh_end_time, statistics:numInsertedRows::number as rows_inserted
+from table(information_schema.dynamic_table_refresh_history(
+    data_timestamp_start => dateadd(hour, -24, current_timestamp()), result_limit => 10000))
+where refresh_end_time is not null and schema_name in ('SILVER', 'GOLD')
+"""

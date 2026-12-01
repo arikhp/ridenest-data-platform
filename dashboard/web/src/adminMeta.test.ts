@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { AdminObject } from "./api";
-import { bottomLine, groupHealth, limit, matches } from "./adminMeta";
+import { bottomLine, compact, freshness, groupHealth, limit, matches } from "./adminMeta";
 
 const o = (over: Partial<AdminObject>): AdminObject => ({
   layer: "GOLD", schema: "GOLD", name: "FCT_TRIPS", kind: "table", about: "", refreshed_at: null, age_minutes: 5,
@@ -50,5 +50,17 @@ describe("group health", () => {
 describe("group health ignores untracked objects", () => {
   it("keeps a box green when its only grey object has no clock", () => {
     expect(groupHealth([o({}), o({ status: "untracked" })])).toMatchObject({ tone: "ok", ok: 1, total: 1 });
+  });
+});
+
+describe("compact numbers and freshness bars", () => {
+  it("compacts row counts", () => {
+    expect([compact(840), compact(1500), compact(144812), compact(4739842), compact(1_000_000)]).toEqual(["840", "1.5k", "145k", "4.7M", "1M"]);
+  });
+  it("fills the bar by age over the limit, amber from 70 %, red at 100 %", () => {
+    expect(freshness(o({ age_minutes: 6, max_age_minutes: 30 }))).toEqual({ pct: 20, tone: "ok" });
+    expect(freshness(o({ age_minutes: 24, max_age_minutes: 30 }))?.tone).toBe("warn");
+    expect(freshness(o({ age_minutes: 45, max_age_minutes: 30 }))).toEqual({ pct: 100, tone: "late" });
+    expect(freshness(o({ status: "on_demand" }))).toBeNull();
   });
 });
