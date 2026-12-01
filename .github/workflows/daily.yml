@@ -164,6 +164,10 @@ jobs:
           dbt source freshness || echo "::warning::BRONZE freshness check reported stale sources"
           dbt build
           python3 -c "import json,collections;r=json.load(open('target/run_results.json'));c=collections.Counter(x['status'] for x in r['results']);print('- dbt build: ' + ', '.join(f'{k} {v}' for k,v in sorted(c.items())) + f' ({r[\"elapsed_time\"]:.0f}s)')" >> "$GITHUB_STEP_SUMMARY"
+          # High-frequency raw retention: 7 days, same cutoff in preprod and prod (run_date based). Runs after the build,
+          # which appended the per-minute and alert rollups to their *_history tables.
+          set -o pipefail; dbt run-operation hf_retention --args "{run_date: '$RUN_DATE', keep_days: 7}" | tee "$RUNNER_TEMP/retention.log"
+          echo "- $(grep -o 'hf_retention:.*' "$RUNNER_TEMP/retention.log" || echo 'hf_retention: nothing to clean')" >> "$GITHUB_STEP_SUMMARY"
 
       # ---- dbt catalog site (prod only) -------------------------------------------------------------
       - name: Generate the dbt catalog

@@ -208,3 +208,16 @@ jobs:
           LEFT=$(az eventhubs namespace list -g "$RG" --query "[?starts_with(name, 'evhns-ridenest-hf-')].name" -o tsv)
           [ -z "$LEFT" ] || { echo "::error::Event Hubs namespace still exists: $LEFT (billed hourly) - delete it by hand"; exit 1; }
           echo "- session torn down: no Event Hubs namespace, no session containers left" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/setup-python@v5
+        if: always()
+        with:
+          python-version: "3.12"
+      - name: Spend so far (Snowflake monitors + month to date, Azure month to date)
+        if: always()
+        continue-on-error: true # a report, never a reason to fail the session
+        env:
+          SNOWFLAKE_ACCOUNT: ${{ secrets.SNOWFLAKE_ORGANIZATION_NAME }}-${{ secrets.SNOWFLAKE_ACCOUNT_NAME }}
+          SNOWFLAKE_PRIVATE_KEY: ${{ secrets.SNOWFLAKE_PRIVATE_KEY }}
+        run: |
+          pip install -q snowflake-connector-python cryptography
+          python functions/ops/spend_report.py | tee -a "$GITHUB_STEP_SUMMARY"

@@ -133,6 +133,19 @@ resource "snowflake_grant_ownership" "streamer_table" {
   depends_on = [snowflake_grant_account_role.streamer_to_sysadmin]
 }
 
+# Retention: the nightly dbt run (TRANSFORMER) deletes raw uploads older than 7 days (macros/hf_retention.sql), after
+# appending the per-minute and alert rollups to persistent history tables.
+resource "snowflake_grant_privileges_to_account_role" "transformer_hf_retention" {
+  for_each          = local.hf
+  account_role_name = snowflake_account_role.r["TRANSFORMER"].name
+  privileges        = ["SELECT", "DELETE"]
+  on_schema_object {
+    object_type = "TABLE"
+    object_name = snowflake_table.raw_hf_telemetry["on"].fully_qualified_name
+  }
+  depends_on = [snowflake_grant_ownership.streamer_table]
+}
+
 resource "snowflake_grant_privileges_to_account_role" "streamer_create_pipe" {
   for_each          = local.hf
   account_role_name = snowflake_account_role.streamer["on"].name

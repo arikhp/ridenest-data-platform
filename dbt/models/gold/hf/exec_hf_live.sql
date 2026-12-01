@@ -2,7 +2,9 @@
 -- "Live safety" header (one row). Anchored on the newest minute of data, so between load sessions it shows the last
 -- session (is_live = false) instead of zeros.
 with anchor as (
+    -- newest COMPLETE minute: the newest one is still filling (or was cut off when the session stopped)
     select max(minute_utc) as minute_utc from {{ ref('hf_vehicle_minute') }}
+    where minute_utc < (select max(minute_utc) from {{ ref('hf_vehicle_minute') }})
 ),
 
 last_min as (

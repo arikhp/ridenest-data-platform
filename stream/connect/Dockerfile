@@ -6,7 +6,7 @@
 # the Alpine-based apache/kafka image it fails with "Error loading shared library libgcc_s.so.1" (2026-11-30).
 ARG KAFKA_VERSION=4.1.1
 ARG SCALA_VERSION=2.13
-ARG CONNECTOR_VERSION=4.3.1
+ARG CONNECTOR_VERSION=4.4.0
 
 FROM eclipse-temurin:21-jre-noble AS download
 ARG KAFKA_VERSION
@@ -20,12 +20,14 @@ RUN set -eux; \
     want=$(curl -fsSL "$base/$k.tgz.sha512" | cut -d: -f2 | tr -d ' \n\r' | tr 'A-F' 'a-f'); \
     [ "$(sha512sum /tmp/kafka.tgz | cut -d' ' -f1)" = "$want" ]; \
     mkdir -p /opt/kafka; tar -xzf /tmp/kafka.tgz -C /opt/kafka --strip-components=1; \
-    # Snowflake connector + the BouncyCastle FIPS jars it loads at start-up (sha1 from Maven Central)
+    # Snowflake connector + the BouncyCastle FIPS jars it loads at start-up (sha1 from Maven Central). Versions follow the
+    # connector's pom (4.4.0: bcpkix-fips 2.1.12 -> bcutil-fips >= 2.1.7 -> bc-fips 2.1.x).
+    # 4.4.0 also enables ERROR_LOGGING on the target table at start-up: rejected rows go to its error table, not /dev/null.
     mkdir -p /opt/kafka/plugins/snowflake; cd /opt/kafka/plugins/snowflake; \
     for a in com/snowflake/snowflake-kafka-connector/${CONNECTOR_VERSION}/snowflake-kafka-connector-${CONNECTOR_VERSION} \
-             org/bouncycastle/bc-fips/2.1.0/bc-fips-2.1.0 \
-             org/bouncycastle/bcpkix-fips/2.1.8/bcpkix-fips-2.1.8 \
-             org/bouncycastle/bcutil-fips/2.1.4/bcutil-fips-2.1.4; do \
+             org/bouncycastle/bc-fips/2.1.3/bc-fips-2.1.3 \
+             org/bouncycastle/bcpkix-fips/2.1.12/bcpkix-fips-2.1.12 \
+             org/bouncycastle/bcutil-fips/2.1.8/bcutil-fips-2.1.8; do \
       u=https://repo1.maven.org/maven2/$a.jar; f=$(basename "$u"); \
       curl -fsSLo "$f" "$u"; echo "$(curl -fsSL "$u.sha1")  $f" | sha1sum -c -; \
     done
