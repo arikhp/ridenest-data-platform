@@ -115,3 +115,35 @@ select vehicle_id, vehicle_type, lat, lon, status, battery_pct, reading_at_utc
 from exec_fleet_positions_live
 where city_code = %(city)s
 """
+
+# ---- Demand & conversion (app clickstream, 30-minute Dynamic Tables; dbt models/gold/demand). The views anchor on
+# the newest window, so between refreshes they still show the latest numbers. No rider data: aggregates only.
+DEMAND_SUMMARY = """
+select as_of_utc, period, city_code, sessions, searching_sessions, unmet_sessions, rides, revenue_eur,
+       app_to_ride_rate, unmet_search_rate, est_lost_rides, est_lost_revenue_eur, unlock_failure_rate,
+       payment_failure_rate, app_errors_per_1k_sessions
+from exec_demand_summary
+where city_code = %(city)s
+"""
+
+DEMAND_TREND = """
+select window_utc, sessions, rides, unmet_sessions, app_to_ride_rate, unmet_search_rate
+from exec_demand_trend
+where city_code = %(city)s
+order by window_utc
+"""
+
+DEMAND_ZONES = """
+select zone_id, zone_name, city_code, unmet_sessions, est_lost_rides, est_lost_revenue_eur
+from exec_rebalance_zones
+where (%(city)s = 'ALL' or city_code = %(city)s) and est_lost_rides > 0
+order by est_lost_revenue_eur desc nulls last, unmet_sessions desc
+limit 5
+"""
+
+DEMAND_HEX = """
+select h3_cell, searching_sessions, unmet_sessions, unmet_search_rate,
+       st_asgeojson(h3_cell_to_boundary(h3_cell))::varchar as boundary
+from exec_unmet_hex
+where city_code = %(city)s and searching_sessions > 0
+"""

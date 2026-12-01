@@ -128,3 +128,40 @@ def test_map_vehicles_are_points(client, db):
     ]
     (f,) = client.get("/api/map/vehicles?map_city=BER").json()["geojson"]["features"]
     assert f["geometry"] == {"type": "Point", "coordinates": [13.4, 52.5]} and f["properties"]["status"] == "available"
+
+
+def test_demand_is_empty_before_the_first_window(client, db):
+    assert client.get("/api/demand").json() == {"city": "ALL", "summary": None, "trend": [], "zones": []}
+    assert not any(sql in (q.DEMAND_TREND, q.DEMAND_ZONES) for sql, _ in db.calls)
+
+
+def test_demand_returns_both_periods_trend_and_zones(client, db):
+    db.answers[q.DEMAND_SUMMARY] = [
+        {"period": "last_24h", "city_code": "TLV", "est_lost_rides": 412, "unmet_search_rate": 0.27},
+        {"period": "last_hour", "city_code": "TLV", "est_lost_rides": 31, "unmet_search_rate": 0.36},
+    ]
+    db.answers[q.DEMAND_TREND] = [{"window_utc": "2026-12-01T16:00:00", "app_to_ride_rate": 0.11}]
+    db.answers[q.DEMAND_ZONES] = [{"zone_id": "TLV-Z2", "zone_name": "Rothschild", "est_lost_revenue_eur": 88.4}]
+    body = client.get("/api/demand?city=TLV").json()
+    assert body["summary"]["last_24h"]["est_lost_rides"] == 412 and body["summary"]["last_hour"]["est_lost_rides"] == 31
+    assert body["trend"][0]["app_to_ride_rate"] == 0.11 and body["zones"][0]["zone_id"] == "TLV-Z2"
+    assert all(params == {"city": "TLV"} for sql, params in db.calls if sql in (q.DEMAND_SUMMARY, q.DEMAND_ZONES))
+
+
+def test_demand_city_is_validated(client):
+    assert client.get("/api/demand?city=PAR").status_code == 422
+    assert client.get("/api/demand/hex?map_city=ALL").status_code == 422
+
+
+def test_demand_hex_returns_polygons(client, db):
+    db.answers[q.DEMAND_HEX] = [
+        {
+            "h3_cell": "893f1d4",
+            "searching_sessions": 12,
+            "unmet_sessions": 5,
+            "unmet_search_rate": 0.4167,
+            "boundary": '{"type":"Polygon","coordinates":[[[34.77,32.06],[34.78,32.06],[34.78,32.07],[34.77,32.06]]]}',
+        },
+    ]
+    (f,) = client.get("/api/demand/hex?map_city=TLV").json()["geojson"]["features"]
+    assert f["geometry"]["type"] == "Polygon" and f["properties"]["unmet"] == 5
