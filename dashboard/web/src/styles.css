@@ -250,8 +250,7 @@ svg { flex: none; }
 .foot { display: flex; justify-content: center; align-items: center; gap: 6px; flex-wrap: wrap; }
 
 /* ---- Demand & conversion (app clickstream, 30-minute) ---- */
-.demand-tiles { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 10px; padding: 4px 4px 18px; }
-@media (max-width: 1280px) { .demand-tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+.demand-tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; padding: 4px 4px 18px; }
 @media (max-width: 700px) { .demand-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } .dtile:last-child { grid-column: 1 / -1; } }
 .dtile { border: 1px solid var(--border); border-radius: 12px; padding: 12px 14px; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .dtile-top { display: flex; align-items: center; gap: 7px; font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 500; color: var(--muted); }

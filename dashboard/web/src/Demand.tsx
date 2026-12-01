@@ -18,10 +18,10 @@ const TILES: Tile[] = [
   { icon: "route", label: "Lost rides", value: (p) => num(p.est_lost_rides), hint: "Searches with no scooter within 200 m × how often a served search becomes a ride", tone: "bad" },
   { icon: "money", label: "Lost revenue", value: (p) => eurCompact(p.est_lost_revenue_eur), hint: "Lost rides × average fare in the same city", tone: "bad" },
   { icon: "check", label: "App → ride", value: (p) => pct(p.app_to_ride_rate), hint: "Rides ÷ app sessions" },
-  { icon: "pin", label: "Unmet searches", value: (p) => pct(p.unmet_search_rate), hint: "Searching sessions whose nearest scooter was over 200 m away" },
-  { icon: "lock", label: "Unlock fails", value: (p) => pct(p.unlock_failure_rate), hint: "Failed unlock attempts ÷ all attempts" },
-  { icon: "money", label: "Payment fails", value: (p) => pct(p.payment_failure_rate), hint: "Failed payments ÷ all payments" },
-  { icon: "alert", label: "App errors / 1k", value: (p) => dec1(p.app_errors_per_1k_sessions), hint: "Error events per 1,000 app sessions" },
+  { icon: "pin", label: "Searches with no scooter near", value: (p) => pct(p.unmet_search_rate), hint: "Searching sessions whose nearest scooter was over 200 m away" },
+  { icon: "lock", label: "Unlock failures", value: (p) => pct(p.unlock_failure_rate), hint: "Failed unlock attempts ÷ all attempts" },
+  { icon: "money", label: "Payment failures", value: (p) => pct(p.payment_failure_rate), hint: "Failed payments ÷ all payments" },
+  { icon: "alert", label: "App errors per 1,000 sessions", value: (p) => dec1(p.app_errors_per_1k_sessions), hint: "Error events per 1,000 app sessions" },
 ];
 
 export default function Demand({ city }: { city: City }) {
@@ -98,7 +98,7 @@ function Zones({ rows }: { rows: DemandZone[] }) {
   const max = Math.max(...rows.map((r) => r.est_lost_revenue_eur ?? 0), 1);
   return (
     <table className="zones">
-      <thead><tr><th>#</th><th>Zone</th><th className="r">Lost rides</th><th className="r">Lost</th></tr></thead>
+      <thead><tr><th>#</th><th>Zone</th><th className="r">Lost rides</th><th className="r">Lost revenue</th></tr></thead>
       <tbody>
         {rows.map((r, i) => (
           <tr key={r.zone_id}>
