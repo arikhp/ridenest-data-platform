@@ -57,15 +57,18 @@ data "azurerm_user_assigned_identity" "deploy" {
 }
 
 module "azure" {
-  source              = "../../modules/azure_env"
-  env                 = local.env
-  resource_group_name = local.resource_group
-  suffix              = local.suffix
-  kv_admin_object_ids = concat(var.admin_object_ids, [data.azurerm_user_assigned_identity.deploy.principal_id])
-  sql_client_ips      = var.sql_client_ips
-  sql_max_size_gb     = var.sql_max_size_gb
-  tags                = local.tags
-  alert_email         = var.alert_email
+  source = "../../modules/azure_env"
+  env    = local.env
+  # GitHub's `schedule` runs here start 8-10 h late; prod's ingest app dispatches the nightly (preprod+prod) and
+  # hourly health workflows on time instead (functions/ingest/ridenest_ingest/scheduler.py).
+  workflow_scheduler_enabled = true
+  resource_group_name        = local.resource_group
+  suffix                     = local.suffix
+  kv_admin_object_ids        = concat(var.admin_object_ids, [data.azurerm_user_assigned_identity.deploy.principal_id])
+  sql_client_ips             = var.sql_client_ips
+  sql_max_size_gb            = var.sql_max_size_gb
+  tags                       = local.tags
+  alert_email                = var.alert_email
 }
 
 output "azure" {

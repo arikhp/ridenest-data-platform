@@ -2,6 +2,7 @@
 
   ingest_timer   every 10 min (disabled in dev via AzureWebJobs.ingest_timer.Disabled)
   GET /api/backfill?from=<iso>&to=<iso>&sources=a,b   function key; re-pulls a range (max 7 days)
+  nightly_dispatch / health_dispatch   on-time GitHub workflow triggers (enabled only in prod; ridenest_ingest/scheduler.py)
 
 Identity: the app's system-assigned managed identity (lake: Blob Data Contributor; state account: Blob Data Owner).
 """
@@ -16,7 +17,7 @@ import azure.functions as func
 from azure.core.exceptions import ResourceNotFoundError
 from azure.identity import DefaultAzureCredential
 from azure.storage.blob import BlobServiceClient, ContentSettings
-from ridenest_ingest import core
+from ridenest_ingest import core, scheduler
 
 app = func.FunctionApp(http_auth_level=func.AuthLevel.FUNCTION)
 _credential = DefaultAzureCredential()
@@ -73,3 +74,25 @@ def backfill(req: func.HttpRequest) -> func.HttpResponse:
         return func.HttpResponse(json.dumps({"error": str(exc)}), status_code=400, mimetype="application/json")
     logging.info("backfill %s %s -> %s", params, sources, json.dumps(summary))
     return func.HttpResponse(json.dumps(summary), mimetype="application/json")
+
+
+# ---- On-time GitHub workflow triggers (prod only: AzureWebJobs.<name>.Disabled in the other envs) ----
+def _dispatch(workflow: str, inputs: dict[str, str]) -> None:
+    token = os.environ.get("GITHUB_DISPATCH_TOKEN")
+    if not scheduler.token_usable(token):
+        logging.warning("GITHUB_DISPATCH_TOKEN not set or Key Vault secret missing; %s not dispatched", workflow)
+        return
+    scheduler.dispatch(os.environ["GITHUB_REPO"], workflow, inputs, token)
+    logging.info("dispatched %s %s", workflow, json.dumps(inputs))
+
+
+@app.timer_trigger(schedule="0 30 2 * * *", arg_name="timer", run_on_startup=False, use_monitor=True)
+def nightly_dispatch(timer: func.TimerRequest) -> None:
+    """02:30 UTC: the nightly batch for yesterday, preprod and prod together (identical data)."""
+    _dispatch("daily.yml", {"env": "preprod+prod"})
+
+
+@app.timer_trigger(schedule="0 17 * * * *", arg_name="timer", run_on_startup=False, use_monitor=True)
+def health_dispatch(timer: func.TimerRequest) -> None:
+    """Hourly: Snowpipe status + BRONZE freshness of the 10-minute API ingestion (prod)."""
+    _dispatch("streaming-health.yml", {"env": "prod"})
