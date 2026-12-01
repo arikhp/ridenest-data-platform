@@ -130,11 +130,12 @@ function Row({ o }: { o: AdminObject }) {
           <span className="muted">{KIND[o.kind].label}{o.sources?.length ? ` · reads ${o.sources.join(", ")}` : ""}</span>
         </span>
         <span className="tip">
-          <button type="button" className="tip-btn" aria-label={`About ${o.name}`}><Icon name="info" size={15} /></button>
-          <span className="tip-box" role="tooltip">
+          <button type="button" className="tip-btn" aria-label={`What ${o.name} is for`}><Icon name="info" size={15} /></button>
+          <span className="tip-box atip" role="tooltip">
             <strong><Icon name={KIND[o.kind].icon} size={15} />{o.name}</strong>
-            {o.about}
-            <em><Icon name={o.status === "late" ? "alert" : "check"} size={13} />{o.note}</em>
+            {o.purpose && <span className="atip-purpose"><Icon name="target" size={14} />{o.purpose}</span>}
+            <span className="atip-line"><Icon name={scheduleIcon(o)} size={13} />{o.about}</span>
+            <em><Icon name={STATUS[o.status].icon} size={13} />{o.note}</em>
           </span>
         </span>
       </td>
