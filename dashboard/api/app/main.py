@@ -235,6 +235,39 @@ def map_vehicles(db: Db, map_city: Annotated[MapCity, Query(alias="map_city")]):
     return {"city": map_city, "geojson": {"type": "FeatureCollection", "features": features}}
 
 
+@app.get("/api/demand")
+def demand(db: Db, city: Annotated[str, Query(pattern="^(ALL|TLV|BER|LIS)$")] = "ALL"):
+    """Lost-rides radar: last 24 h and last hour per city, the 30-minute trend and the zones to rebalance.
+    `summary` is null until the first app-clickstream window has been modelled."""
+    ttl = settings.live_cache_ttl_s
+    rows = run(db, q.DEMAND_SUMMARY, ttl=ttl, city=city)
+    periods = {r["period"]: r for r in rows if r.get("period")}
+    if not periods:
+        return {"city": city, "summary": None, "trend": [], "zones": []}
+    return {
+        "city": city,
+        "summary": {"last_24h": periods.get("last_24h"), "last_hour": periods.get("last_hour")},
+        "trend": run(db, q.DEMAND_TREND, ttl=ttl, city=city),
+        "zones": run(db, q.DEMAND_ZONES, ttl=ttl, city=city),
+    }
+
+
+@app.get("/api/demand/hex")
+def demand_hex(db: Db, map_city: Annotated[MapCity, Query(alias="map_city")]):
+    rows = run(db, q.DEMAND_HEX, ttl=settings.live_cache_ttl_s, city=map_city)
+    features = [
+        _feature(
+            json.loads(r["boundary"]),
+            h3=r["h3_cell"],
+            searches=r["searching_sessions"],
+            unmet=r["unmet_sessions"],
+            rate=r["unmet_search_rate"],
+        )
+        for r in rows
+    ]
+    return {"city": map_city, "geojson": {"type": "FeatureCollection", "features": features}}
+
+
 # ---- React build (dashboard/web/dist), with SPA fallback ----
 if (settings.static_dir / "index.html").exists():
     app.mount("/assets", StaticFiles(directory=settings.static_dir / "assets"), name="assets")

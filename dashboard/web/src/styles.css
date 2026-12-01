@@ -248,3 +248,36 @@ svg { flex: none; }
 .medal.m2 { background: #a8b3c2; }
 .medal.m3 { background: #d08a4e; }
 .foot { display: flex; justify-content: center; align-items: center; gap: 6px; flex-wrap: wrap; }
+
+/* ---- Demand & conversion (app clickstream, 30-minute) ---- */
+.demand-tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; padding: 4px 4px 18px; }
+@media (max-width: 700px) { .demand-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } .dtile:last-child { grid-column: 1 / -1; } }
+.dtile { border: 1px solid var(--border); border-radius: 12px; padding: 12px 14px; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.dtile { position: relative; }
+.dtile-top { display: flex; align-items: center; gap: 7px; font-size: 12.5px; font-weight: 500; color: var(--muted); }
+.dtile-label { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tip { position: static; flex: none; }
+.tip-btn { display: grid; place-items: center; width: 26px; height: 26px; margin: -4px -6px -4px 0; border: 0; border-radius: 50%; background: transparent; color: var(--muted); cursor: help; }
+.tip-btn:hover, .tip-btn:focus-visible { color: var(--primary); background: var(--primary-tint); outline: none; }
+.tip-box { position: absolute; z-index: 20; left: 8px; right: 8px; top: calc(100% - 6px); display: none; flex-direction: column; gap: 6px; padding: 12px 14px; border-radius: 10px; background: var(--surface); color: var(--text); border: 1px solid var(--border); box-shadow: 0 8px 28px rgba(15, 23, 42, 0.16); font-size: 13px; line-height: 1.45; white-space: normal; font-weight: 400; min-width: 240px; }
+.tip-box strong { font-size: 13.5px; display: flex; align-items: center; gap: 8px; }
+.tip-box-unused-code { font: 12.5px/1.45 ui-monospace, Menlo, monospace; background: var(--grid); border-radius: 6px; padding: 6px 8px; color: var(--text); }
+.tip-box em { font-style: normal; color: var(--muted); font-size: 12px; display: flex; align-items: center; gap: 5px; }
+.tip:hover .tip-box, .tip:focus-within .tip-box { display: flex; }
+.dtile-icon { width: 26px; height: 26px; border-radius: 8px; display: grid; place-items: center; color: var(--primary); background: var(--primary-tint); flex: none; }
+.dtile-value { font-size: 24px; font-weight: 720; letter-spacing: -0.02em; line-height: 1.15; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.dtile-cap { font-size: 12px; color: var(--muted); display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+.dtile-cap .sep { width: 1px; height: 11px; background: var(--border); margin: 0 4px; }
+.dtile.bad .dtile-icon { color: #c2402a; background: color-mix(in srgb, #e0603f 14%, transparent); }
+.dtile.bad .dtile-value { color: #c2402a; }
+:root[data-theme=dark] .dtile.bad .dtile-value { color: #f39a83; }
+.demand-grid { padding: 0 4px; }
+.mini-title { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; color: var(--muted); margin: 4px 4px 8px; }
+.demand-map { height: 380px; }
+
+.dlegend { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 18px; font-size: 12px; color: var(--muted); padding-top: 4px; }
+.dlegend span { display: inline-flex; align-items: center; gap: 6px; }
+.dlegend i { width: 14px; height: 3px; border-radius: 2px; display: inline-block; }
+.dleg-title { display: inline-flex; align-items: center; gap: 5px; }
+.zones th svg { vertical-align: -2px; }
+.mini-title svg + svg { margin-left: -4px; }
