@@ -86,7 +86,10 @@ jobs:
             echo "::group::$ROOT"
             terraform -chdir="$ROOT" init -backend-config="$GITHUB_WORKSPACE/infra/envs/backend.hcl"
             set +e
-            terraform -chdir="$ROOT" plan -lock-timeout=5m -detailed-exitcode -out=tfplan -no-color > "$RUNNER_TEMP/plan.txt" 2>&1
+            # PR plans only read the state: no lock, so they can neither wait for a running apply nor leave a stale lock
+            # behind when a newer push cancels them (both happened 2026-12-01). Apply mode keeps locking.
+            LOCK=$([ "${{ inputs.mode }}" = apply ] && echo "-lock-timeout=5m" || echo "-lock=false")
+            terraform -chdir="$ROOT" plan "$LOCK" -detailed-exitcode -out=tfplan -no-color > "$RUNNER_TEMP/plan.txt" 2>&1
             RC=$?
             set -e
             cat "$RUNNER_TEMP/plan.txt"
