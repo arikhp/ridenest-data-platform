@@ -52,13 +52,3 @@ variable "auto_ingest_gate" {
   default     = ""
   description = "Any value known only after the queue role assignment exists (e.g. a time_sleep id), so the pipes wait for it."
 }
-
-# ---------------- high-frequency telemetry (hf_stream.tf) ----------------
-variable "hf_stream" {
-  type = object({
-    enabled      = bool
-    credit_quota = optional(number, 5)
-  })
-  default     = { enabled = false }
-  description = "1 Hz Tel Aviv telemetry: WH_<ENV>_STREAM with its own monthly credit cap (hard suspend at 100%), BRONZE.RAW_HF_TELEMETRY, <ENV>_STREAMER role. The streamer user needs service_user_public_keys[\"streamer\"]."
-}
