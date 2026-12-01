@@ -31,6 +31,13 @@ sources:
       - name: raw_ref_pricing
         description: Static per-city pricing. All values arrive as strings.
         config: { freshness: null }
+      # ---- app clickstream, 30-minute files by Snowpipe (functions/ingest app_events -> bronze/raw/app_events/) ----
+      - name: raw_app_events
+        description: RideNest app events (mock analytics export), gzip NDJSON per city per 30-minute window.
+        config:
+          freshness:
+            warn_after: { count: 90, period: minute }
+            error_after: { count: 6, period: hour }
       # ---- external APIs, loaded every 10 min by Snowpipe (functions/ingest -> bronze/raw/api_*) ----
       - name: raw_api_vehicle_telemetry
         description: >
