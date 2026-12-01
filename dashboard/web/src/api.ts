@@ -18,6 +18,10 @@ export interface FleetLiveRow { city_code: City; vehicles_reporting: number; veh
 export interface WeatherLiveRow { city_code: Exclude<City, "ALL">; observed_at_utc: string; temperature_c: number; precipitation_mm: number; wind_kmh: number; weather_group: string }
 export interface Live { fleet: FleetLiveRow[]; weather: WeatherLiveRow[] }
 export interface Me { name: string | null; display_name: string | null; env: string }
+export interface DemandPeriod { as_of_utc: string; period: "last_24h" | "last_hour"; city_code: City; sessions: number; searching_sessions: number; unmet_sessions: number; rides: number; revenue_eur: number | null; app_to_ride_rate: number | null; unmet_search_rate: number | null; est_lost_rides: number | null; est_lost_revenue_eur: number | null; unlock_failure_rate: number | null; payment_failure_rate: number | null; app_errors_per_1k_sessions: number | null }
+export interface DemandTrendRow { window_utc: string; sessions: number; rides: number; unmet_sessions: number; app_to_ride_rate: number | null; unmet_search_rate: number | null }
+export interface DemandZone { zone_id: string; zone_name: string; city_code: Exclude<City, "ALL">; unmet_sessions: number; est_lost_rides: number | null; est_lost_revenue_eur: number | null }
+export interface Demand { city: City; summary: { last_24h: DemandPeriod | null; last_hour: DemandPeriod | null } | null; trend: DemandTrendRow[]; zones: DemandZone[] }
 
 export class ApiError extends Error {
   constructor(public status: number, message: string) { super(message); }
