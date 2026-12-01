@@ -8,6 +8,8 @@ resource "snowflake_table" "raw_app_events" {
   schema   = snowflake_schema.layer["BRONZE"].name
   name     = "RAW_APP_EVENTS"
   comment  = "RideNest app clickstream (mock analytics export): one VARIANT per event, gzip NDJSON per city per 30-minute window."
+  # Incremental Dynamic Tables (dbt, TRANSFORMER) read this table and need change tracking; only the owner can set it.
+  change_tracking = true
 
   column {
     name = "RECORD"
@@ -69,4 +71,57 @@ resource "snowflake_grant_privileges_to_account_role" "loader_app_events_table" 
     object_type = "TABLE"
     object_name = snowflake_table.raw_app_events.fully_qualified_name
   }
+}
+
+# ---------------- Demand models: Dynamic Tables refreshed every 30 minutes ----------------
+# dbt (TRANSFORMER) builds SILVER app_events and the GOLD demand / unmet / health tables as Dynamic Tables on their own
+# X-Small warehouse behind their own monitor, so their cost is visible and capped separately (hard suspend at 100%).
+resource "snowflake_resource_monitor" "demand" {
+  name                      = "RM_RIDENEST_${local.E}_DEMAND"
+  credit_quota              = var.demand_credit_quota
+  frequency                 = "MONTHLY"
+  start_timestamp           = "IMMEDIATELY"
+  notify_triggers           = [50, 75, 90]
+  suspend_immediate_trigger = 100
+}
+
+resource "snowflake_warehouse" "demand" {
+  name                = "WH_${local.E}_DEMAND"
+  warehouse_size      = "XSMALL"
+  auto_suspend        = 60
+  auto_resume         = "true"
+  initially_suspended = true
+  resource_monitor    = snowflake_resource_monitor.demand.name
+  comment             = "RideNest ${var.env} app clickstream: Dynamic Table refreshes (30-minute lag)"
+}
+
+resource "snowflake_grant_privileges_to_account_role" "transformer_demand_wh" {
+  account_role_name = snowflake_account_role.r["TRANSFORMER"].name
+  privileges        = ["USAGE", "OPERATE"]
+  on_account_object {
+    object_type = "WAREHOUSE"
+    object_name = snowflake_warehouse.demand.name
+  }
+}
+
+resource "snowflake_grant_privileges_to_account_role" "transformer_dynamic_tables" {
+  for_each          = toset(["SILVER", "GOLD"])
+  account_role_name = snowflake_account_role.r["TRANSFORMER"].name
+  privileges        = ["CREATE DYNAMIC TABLE"]
+  on_schema {
+    schema_name = "\"${local.db}\".\"${each.key}\""
+  }
+  depends_on = [snowflake_schema.layer]
+}
+
+resource "snowflake_grant_privileges_to_account_role" "reader_gold_dynamic_tables" {
+  account_role_name = snowflake_account_role.r["READER"].name
+  privileges        = ["SELECT"]
+  on_schema_object {
+    future {
+      object_type_plural = "DYNAMIC TABLES"
+      in_schema          = "\"${local.db}\".\"GOLD\""
+    }
+  }
+  depends_on = [snowflake_schema.layer]
 }

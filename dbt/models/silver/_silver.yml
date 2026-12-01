@@ -214,3 +214,13 @@ models:
         data_tests:
           - accepted_values:
               arguments: { values: ["clear", "cloudy", "fog", "rain", "snow", "storm", "other"] }
+
+  - name: app_events
+    description: "App clickstream, one typed row per event (BRONZE.RAW_APP_EVENTS). Dynamic Table on WH_<ENV>_DEMAND (a view in PR CI)."
+    columns:
+      - { name: event_id, data_tests: [not_null] }
+      - name: event_type
+        data_tests:
+          - accepted_values:
+              arguments: { values: ["app_open", "map_view", "vehicle_impression", "search", "vehicle_tap", "unlock_attempt", "ride_start", "ride_heartbeat", "ride_end", "payment", "app_background", "app_error"] }
+

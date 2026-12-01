@@ -1,0 +1,35 @@
+version: 2
+
+# Lost-rides radar: app clickstream every 30 minutes (functions/ingest/ridenest_ingest/app_events.py).
+# Dynamic Tables on WH_<ENV>_DEMAND in dev/preprod/prod (macros/demand.sql); views in PR CI schemas.
+models:
+  - name: app_sessions
+    description: One row per app session with its outcome (searched, unmet = nearest scooter > 200 m, rode, failures).
+    config: { meta: { domain: demand } }
+    columns:
+      - { name: session_id, data_tests: [unique, not_null] }
+      - { name: window_utc, data_tests: [not_null] }
+  - name: demand_funnel_30min
+    description: "Funnel per city, zone and 30-minute window: sessions, searches, unmet, served, rides, revenue, failures. Sums only; ratios in the exec views."
+    config: { meta: { domain: demand } }
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments: { combination_of_columns: ["city_code", "zone_id", "window_utc"] }
+  - name: unmet_demand_hex_30min
+    description: Searching and unmet sessions per H3 cell (resolution 9) and 30 minutes.
+    config: { meta: { domain: demand } }
+  - name: app_health_30min
+    description: Unlock failures by reason, payment failures and app errors per city and 30 minutes.
+    config: { meta: { domain: demand } }
+  - name: exec_demand_summary
+    description: "Dashboard headline per city and ALL: last 24 h and last hour of data; lost rides and lost revenue estimates."
+    config: { meta: { domain: demand } }
+  - name: exec_demand_trend
+    description: Dashboard trend per 30-minute window over the last 24 h of data.
+    config: { meta: { domain: demand } }
+  - name: exec_rebalance_zones
+    description: Dashboard list of zones ranked by estimated revenue lost in the last hour of data.
+    config: { meta: { domain: demand } }
+  - name: exec_unmet_hex
+    description: Dashboard heatmap of unmet searches per H3 cell over the last hour of data.
+    config: { meta: { domain: demand } }

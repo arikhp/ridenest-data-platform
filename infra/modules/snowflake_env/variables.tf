@@ -52,3 +52,9 @@ variable "auto_ingest_gate" {
   default     = ""
   description = "Any value known only after the queue role assignment exists (e.g. a time_sleep id), so the pipes wait for it."
 }
+
+variable "demand_credit_quota" {
+  type        = number
+  default     = 15
+  description = "Monthly credit cap of WH_<ENV>_DEMAND (app clickstream Dynamic Tables, 30-minute lag); hard suspend at 100%."
+}
