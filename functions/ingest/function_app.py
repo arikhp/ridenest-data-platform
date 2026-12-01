@@ -2,7 +2,7 @@
 
   ingest_timer   every 10 min (disabled in dev via AzureWebJobs.ingest_timer.Disabled)
   GET /api/backfill?from=<iso>&to=<iso>&sources=a,b   function key; re-pulls a range (max 7 days)
-  nightly_dispatch / health_dispatch   on-time GitHub workflow triggers (enabled only in prod; ridenest_ingest/scheduler.py)
+  (prod) the same timer also dispatches the nightly / hourly GitHub workflows on time (ridenest_ingest/scheduler.py)
 
 Identity: the app's system-assigned managed identity (lake: Blob Data Contributor; state account: Blob Data Owner).
 """
@@ -12,6 +12,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+from datetime import datetime, timezone
 
 import azure.functions as func
 from azure.core.exceptions import ResourceNotFoundError
@@ -52,7 +53,13 @@ def _context() -> core.Context:
 
 @app.timer_trigger(schedule="0 */10 * * * *", arg_name="timer", run_on_startup=False, use_monitor=True)
 def ingest_timer(timer: func.TimerRequest) -> None:
-    summary = core.run_scheduled(_context())
+    ctx = _context()
+    if os.environ.get("WORKFLOW_SCHEDULER_ENABLED") == "true":
+        try:
+            _dispatch_due(ctx)
+        except Exception:  # a GitHub hiccup must never stop the ingestion
+            logging.exception("workflow dispatch failed; retried on the next tick")
+    summary = core.run_scheduled(ctx)
     logging.info("ingest summary %s", json.dumps(summary))
     for source, s in summary.items():
         if s["behind_windows"]:
@@ -76,23 +83,16 @@ def backfill(req: func.HttpRequest) -> func.HttpResponse:
     return func.HttpResponse(json.dumps(summary), mimetype="application/json")
 
 
-# ---- On-time GitHub workflow triggers (prod only: AzureWebJobs.<name>.Disabled in the other envs) ----
-def _dispatch(workflow: str, inputs: dict[str, str]) -> None:
+# ---- On-time GitHub workflow triggers (prod only: WORKFLOW_SCHEDULER_ENABLED) ----
+def _dispatch_due(ctx: core.Context) -> None:
     token = os.environ.get("GITHUB_DISPATCH_TOKEN")
     if not scheduler.token_usable(token):
-        logging.warning("GITHUB_DISPATCH_TOKEN not set or Key Vault secret missing; %s not dispatched", workflow)
+        logging.warning("GITHUB_DISPATCH_TOKEN not set or Key Vault secret missing; nothing dispatched")
         return
-    scheduler.dispatch(os.environ["GITHUB_REPO"], workflow, inputs, token)
-    logging.info("dispatched %s %s", workflow, json.dumps(inputs))
-
-
-@app.timer_trigger(schedule="0 30 2 * * *", arg_name="timer", run_on_startup=False, use_monitor=True)
-def nightly_dispatch(timer: func.TimerRequest) -> None:
-    """02:30 UTC: the nightly batch for yesterday, preprod and prod together (identical data)."""
-    _dispatch("daily.yml", {"env": "preprod+prod"})
-
-
-@app.timer_trigger(schedule="0 17 * * * *", arg_name="timer", run_on_startup=False, use_monitor=True)
-def health_dispatch(timer: func.TimerRequest) -> None:
-    """Hourly: Snowpipe status + BRONZE freshness of the 10-minute API ingestion (prod)."""
-    _dispatch("streaming-health.yml", {"env": "prod"})
+    raw = ctx.state.get("scheduler.json")
+    sent = json.loads(raw) if raw else {}
+    for key, workflow, inputs, period in scheduler.due_dispatches(datetime.now(timezone.utc), sent):
+        scheduler.dispatch(os.environ["GITHUB_REPO"], workflow, inputs, token)
+        sent[key] = period
+        ctx.state.put("scheduler.json", json.dumps(sent).encode())  # after each send: never twice for one period
+        logging.info("dispatched %s %s for %s", workflow, json.dumps(inputs), period)
