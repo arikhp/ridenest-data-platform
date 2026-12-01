@@ -1,5 +1,7 @@
 # Nightly data run: generate yesterday's activity -> ADF PL_INGEST_DAILY -> dbt build (SILVER + GOLD)
-#   schedule        : preprod AND prod, 02:30 UTC (04:30 Tel Aviv, 03:30 Berlin, 02:30 Lisbon), for "yesterday" (UTC)
+#   02:30 UTC       : dispatched on time by the prod ingest Function App (nightly_dispatch), preprod AND prod, for
+#                     "yesterday" (UTC). GitHub's own cron below is only a backup (it starts 8-10 h late) and skips
+#                     itself when today's dispatched run exists.
 #   manual dispatch : preprod+prod (default) or one env, any date (catch up a missed day; re-running is idempotent)
 # Preprod mirrors prod: both envs run in the same workflow run, for the same date (resolved once), with the same
 # generator profile and seed, so their data is identical at every point. Run them together; a single-env run is
@@ -36,17 +38,32 @@ jobs:
   plan:
     name: plan
     runs-on: ubuntu-latest
+    permissions:
+      actions: read
     outputs:
       envs: ${{ steps.p.outputs.envs }}
       run_date: ${{ steps.p.outputs.run_date }}
+      skip: ${{ steps.p.outputs.skip }}
     steps:
       - id: p
         shell: bash
         env:
           CHOICE: ${{ inputs.env || 'preprod+prod' }}
           RUN_DATE: ${{ inputs.run_date }}
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
+          # Backup cron: skip when the on-time dispatch (nightly_dispatch, 02:30 UTC) already ran today and didn't fail.
+          if [ "${{ github.event_name }}" = schedule ]; then
+            DONE=$(gh run list -w daily.yml -e workflow_dispatch --created ">=$(date -u +%F)" --json conclusion \
+                     --jq '[.[] | select(.conclusion == "success" or .conclusion == "")] | length')
+            if [ "$DONE" -gt 0 ]; then
+              echo "skip=true" >> "$GITHUB_OUTPUT"
+              echo "### Daily run skipped: today's on-time dispatched run already exists" >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+          fi
           RUN_DATE="${RUN_DATE:-$(date -u -d yesterday +%F)}"
           date -d "$RUN_DATE" >/dev/null   # validates the format
           ENVS=$(python3 -c "import json,sys; print(json.dumps(sys.argv[1].split('+')))" "$CHOICE")
@@ -56,6 +73,7 @@ jobs:
   run:
     name: daily ${{ matrix.env }}
     needs: plan
+    if: needs.plan.outputs.skip != 'true'
     strategy:
       fail-fast: false # one env failing must not stop the other; the alert reopens the failed env
       matrix:
@@ -180,7 +198,7 @@ jobs:
   docs:
     name: publish catalog
     needs: [plan, run]
-    if: always() && contains(fromJSON(needs.plan.outputs.envs), 'prod')
+    if: always() && needs.plan.outputs.skip != 'true' && contains(fromJSON(needs.plan.outputs.envs), 'prod')
     runs-on: ubuntu-latest
     permissions:
       pages: write
@@ -197,7 +215,7 @@ jobs:
   alert:
     name: alert ${{ matrix.env }}
     needs: [plan, run]
-    if: always() && needs.plan.result == 'success' && needs.run.result != 'cancelled'
+    if: always() && needs.plan.result == 'success' && needs.plan.outputs.skip != 'true' && needs.run.result != 'cancelled'
     strategy:
       fail-fast: false
       matrix:

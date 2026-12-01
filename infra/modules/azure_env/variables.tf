@@ -57,3 +57,14 @@ variable "alert_email" {
   default     = ""
   description = "E-mail for Azure Monitor alerts on failed ingestion runs. Empty = no alert."
 }
+
+variable "workflow_scheduler_enabled" {
+  type        = bool
+  default     = false
+  description = "Timer functions that dispatch daily.yml (02:30 UTC) and streaming-health.yml (hourly) on time. Enable in ONE env (prod)."
+}
+
+variable "github_repo" {
+  type    = string
+  default = "arikhp/ridenest-data-platform"
+}
