@@ -1,5 +1,6 @@
 import type { AdminObject } from "./api";
 import { groupHealth, type GroupHealth, type Tone } from "./adminMeta";
+import type { Next } from "./clock";
 import { ago } from "./format";
 import { Icon, type IconName } from "./icons";
 
@@ -74,7 +75,7 @@ function healthOf(objects: AdminObject[]): Record<string, GroupHealth> {
   return h;
 }
 
-export default function FlowDiagram({ objects, onLayer }: { objects: AdminObject[]; onLayer: (layer: AdminObject["layer"]) => void }) {
+export default function FlowDiagram({ objects, nightly, onLayer }: { objects: AdminObject[]; nightly?: Next; onLayer: (layer: AdminObject["layer"]) => void }) {
   const health = healthOf(objects);
   const box = (id: string) => BOXES.find((b) => b.id === id)!;
   const band = (from: number, to: number) => ({ left: x(from) - 6, width: x(to) + W + 6 - (x(from) - 6) });
@@ -124,7 +125,7 @@ export default function FlowDiagram({ objects, onLayer }: { objects: AdminObject
                 <span className="fbox-icon" aria-hidden><Icon name={b.platform === "snowflake" ? "snowflake" : b.icon} size={15} /></span>
                 <span className="fbox-title">{b.title}</span>
               </span>
-              <span className="fbox-cap">{b.platform === "snowflake" && b.icon !== "database" && <Icon name={b.icon} size={12} />}{b.caption}</span>
+              <span className="fbox-cap">{b.platform === "snowflake" && b.icon !== "database" && <Icon name={b.icon} size={12} />}{b.id === "adf" && nightly && nightly.tone !== "idle" ? nightly.text.replace("next run in", "next in") : b.caption}</span>
               <span className="fbox-foot">
                 <i />
                 {b.pick && h ? (h.total ? `${h.ok}/${h.total} · ${h.newestAge != null ? ago(h.newestAge) : "never"}` : "none") : TONE_LABEL[tone]}

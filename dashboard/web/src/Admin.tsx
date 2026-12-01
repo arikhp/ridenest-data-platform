@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import type { AdminData, AdminObject } from "./api";
+import { dur, live, nextRefresh, nightly, useNow } from "./clock";
 import { bottomLine, KIND, LAYER, limit, matches, scheduleIcon, STATUS, type KindFilter, type StatusFilter } from "./adminMeta";
 import { Card, Segmented, State } from "./components";
 import FlowDiagram from "./FlowDiagram";
@@ -16,13 +17,14 @@ const KINDS: { value: KindFilter; label: string }[] = [
 const clock = (iso: string) => new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit" }).format(new Date(iso));
 const stamp = (iso: string) => new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }).format(new Date(iso));
 
-type Tile = { key: StatusFilter; icon: IconName; label: string; value: (d: AdminData) => number; tip: string };
+type Counts = { total: number; ok: number; late: number; idle: number };
+type Tile = { key: StatusFilter; icon: IconName; label: string; value: (c: Counts) => number; tip: string };
 // Tooltips: one short plain-words sentence each.
 const TILES: Tile[] = [
-  { key: "all", icon: "layers", label: "All objects", value: (d) => d.summary.total, tip: "Every pipe, table, dynamic table and view we have in Snowflake." },
-  { key: "ok", icon: "check", label: "On time", value: (d) => d.summary.ok, tip: "Refreshed recently enough for how often it is supposed to update." },
-  { key: "late", icon: "alert", label: "Late", value: (d) => d.summary.late, tip: "Missed its refresh, or its last refresh failed. Worth a look." },
-  { key: "idle", icon: "clock", label: "Not scheduled", value: (d) => d.summary.on_demand + d.summary.untracked, tip: "Only refreshed when we load it by hand in this environment, or has no clock to check." },
+  { key: "all", icon: "layers", label: "All objects", value: (c) => c.total, tip: "Every pipe, table, dynamic table and view we have in Snowflake." },
+  { key: "ok", icon: "check", label: "On time", value: (c) => c.ok, tip: "Refreshed recently enough for how often it is supposed to update." },
+  { key: "late", icon: "alert", label: "Late", value: (c) => c.late, tip: "Missed its refresh, or its last refresh failed. Worth a look." },
+  { key: "idle", icon: "clock", label: "Not scheduled", value: (c) => c.idle, tip: "Only refreshed when we load it by hand in this environment, or has no clock to check." },
 ];
 
 export default function Admin() {
@@ -30,10 +32,22 @@ export default function Admin() {
   const [status, setStatus] = useState<StatusFilter>("all");
   const [kind, setKind] = useState<KindFilter>("all");
   const [q, setQ] = useState("");
-  const rows = useMemo(() => (d.data?.objects ?? []).filter((o) => matches(o, status, kind, q)), [d.data, status, kind, q]);
+  // Live clocks: ages, late/on-time and countdowns are recomputed every 30 s in the browser (no extra queries).
+  const now = useNow(30_000);
+  const objects = useMemo(() => liveObjects(d.data?.objects ?? [], now), [d.data, now]);
+  const counts: Counts = {
+    total: objects.length,
+    ok: objects.filter((o) => o.status === "ok").length,
+    late: objects.filter((o) => o.status === "late").length,
+    idle: objects.filter((o) => o.status === "on_demand" || o.status === "untracked").length,
+  };
+  const rows = useMemo(() => objects.filter((o) => matches(o, status, kind, q)), [objects, status, kind, q]);
   const layers = (Object.keys(LAYER) as AdminObject["layer"][]).map((l) => ({ l, items: rows.filter((o) => o.layer === l) })).filter((g) => g.items.length);
   const env = d.data?.env ?? "";
-  const bl = d.data ? bottomLine(d.data.objects, env) : null;
+  const night = nightly(objects, now);
+  const bl = d.data ? bottomLine(objects, env) : null;
+  const utc = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: "UTC" }).format(now);
+  const local = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit" }).format(now);
 
   return (
     <>
@@ -42,7 +56,12 @@ export default function Admin() {
         title="Data health"
         icon="shield"
         subtitle={`Every Snowflake pipe, table, dynamic table and view${env ? ` in ${env}` : ""}, and when it last refreshed`}
-        right={d.data && <span className="badge ok" title="Checked automatically every 5 minutes"><i /><Icon name="refresh" size={15} />Checked {clock(d.data.checked_at)}</span>}
+        right={d.data && (
+          <span className="admin-clocks">
+            <span className="badge live-clock" title="Your time, and UTC (what Snowflake and the pipelines run on)"><Icon name="clock" size={15} />{local} · <span className="muted">{utc} UTC</span></span>
+            <span className="badge ok" title={`Last checked ${clock(d.data.checked_at)}. Snowflake is checked again every 5 minutes; the clocks tick in between.`}><i /><Icon name="refresh" size={15} />Checked {dur((now.getTime() - new Date(d.data.checked_at).getTime()) / 60_000)} ago</span>
+          </span>
+        )}
       >
         <State loading={d.loading} error={d.error} empty={!d.data} height={120}>
           {d.data && (
@@ -50,14 +69,17 @@ export default function Admin() {
               {bl && (
                 <p className={`bottom-line bl-${bl.tone}`} role="status">
                   <span className="bl-icon" aria-hidden><Icon name={bl.icon} size={18} /></span>
-                  <span><strong>Bottom line</strong>{bl.text}</span>
+                  <span>
+                    <strong>Bottom line</strong>{bl.text}
+                    <span className={`bl-next next-${night.tone}`} title={night.title}><Icon name="moon" size={14} />Nightly batch: {night.text}</span>
+                  </span>
                 </p>
               )}
               <div className="admin-tiles" role="group" aria-label="Filter by status">
                 {TILES.map((t) => (
                   <button key={t.key} type="button" className={`atile atile-${t.key} ${status === t.key ? "on" : ""}`} aria-pressed={status === t.key} onClick={() => setStatus(status === t.key && t.key !== "all" ? "all" : t.key)}>
                     <span className="atile-top"><span className="atile-icon" aria-hidden><Icon name={t.icon} size={16} /></span><span className="atile-label">{t.label}</span></span>
-                    <span className="atile-value">{t.value(d.data!)}</span>
+                    <span className="atile-value">{t.value(counts)}</span>
                     <span className="atile-tip">{t.tip}</span>
                   </button>
                 ))}
@@ -80,7 +102,7 @@ export default function Admin() {
       {d.data && (
         <Card title="Data flow" icon="route" subtitle="How data moves from our sources through Azure and Snowflake to this dashboard, live"
           right={<span className="badge ok"><i /><Icon name="refresh" size={15} />Live</span>}>
-          <FlowDiagram objects={d.data.objects} onLayer={(l) => document.getElementById(`layer-${l}`)?.scrollIntoView({ behavior: "smooth", block: "start" })} />
+          <FlowDiagram objects={objects} nightly={night} onLayer={(l) => document.getElementById(`layer-${l}`)?.scrollIntoView({ behavior: "smooth", block: "start" })} />
         </Card>
       )}
 
@@ -100,6 +122,7 @@ export default function Admin() {
                     <th><Icon name="check" size={14} /> Status</th>
                     <th><Icon name="database" size={14} /> Object</th>
                     <th><Icon name="clock" size={14} /> Last refresh</th>
+                    <th><Icon name="hourglass" size={14} /> Next refresh</th>
                     <th><Icon name="repeat" size={14} /> Refreshes</th>
                     <th><Icon name="hourglass" size={14} /> Late after</th>
                     <th className="r"><Icon name="rows" size={14} /> Rows</th>
@@ -107,7 +130,7 @@ export default function Admin() {
                   </tr>
                 </thead>
                 <tbody>
-                  {items.map((o) => <Row key={`${o.schema}.${o.name}`} o={o} />)}
+                  {items.map((o) => <Row key={`${o.schema}.${o.name}`} o={o} now={now} />)}
                 </tbody>
               </table>
             </div>
@@ -118,8 +141,21 @@ export default function Admin() {
   );
 }
 
-function Row({ o }: { o: AdminObject }) {
+/** Live ages and statuses; a view turns late as soon as a table it reads does. */
+function liveObjects(raw: AdminObject[], now: Date): AdminObject[] {
+  const ticked = raw.map((o) => (o.kind === "view" ? o : live(o, now)));
+  const late = new Set(ticked.filter((o) => o.status === "late").map((o) => o.name));
+  return ticked.map((o) => {
+    if (o.kind !== "view") return o;
+    const v = live({ ...o, max_age_minutes: null }, now);
+    const bad = o.sources?.find((s) => late.has(s));
+    return bad && v.status === "ok" ? { ...v, status: "late", note: `Reads ${bad}, which is late.` } : v;
+  });
+}
+
+function Row({ o, now }: { o: AdminObject; now: Date }) {
   const s = STATUS[o.status];
+  const next = nextRefresh(o, now);
   return (
     <tr className={`arow arow-${s.tone}`}>
       <td><span className={`apill apill-${s.tone}`}><Icon name={s.icon} size={14} />{s.label}</span></td>
@@ -144,6 +180,7 @@ function Row({ o }: { o: AdminObject }) {
           {o.refreshed_at ? <>{ago(o.age_minutes)}<span className="muted"> · {stamp(o.refreshed_at)}</span></> : <span className="muted">never</span>}
         </span>
       </td>
+      <td title={next.title}><span className={`acell next-${next.tone}`}><Icon name={next.tone === "late" ? "alert" : next.tone === "idle" ? "pause" : "hourglass"} size={14} />{next.text}</span></td>
       <td><span className="acell"><Icon name={scheduleIcon(o)} size={14} />{o.expected}</span></td>
       <td><span className="acell"><Icon name="hourglass" size={14} />{limit(o.max_age_minutes)}</span></td>
       <td className="r">{o.rows == null ? <span className="muted">—</span> : num(o.rows)}</td>
