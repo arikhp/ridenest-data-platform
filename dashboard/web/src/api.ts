@@ -36,3 +36,17 @@ export async function get<T>(path: string, params: Record<string, string | numbe
   if (!res.ok) throw new ApiError(res.status, `${path} → HTTP ${res.status}`);
   return (await res.json()) as T;
 }
+
+// Admin screen (/api/admin/objects): Snowflake objects and how fresh they are.
+export type ObjectKind = "pipe" | "table" | "dynamic_table" | "view";
+export type ObjectStatus = "ok" | "late" | "on_demand" | "untracked";
+export interface AdminObject {
+  layer: "INGESTION" | "BRONZE" | "SILVER" | "GOLD"; schema: string; name: string; kind: ObjectKind; about: string;
+  refreshed_at: string | null; age_minutes: number | null; expected: string; max_age_minutes: number | null;
+  status: ObjectStatus; note: string; rows?: number | null; sources?: string[]; url?: string | null;
+}
+export interface AdminData {
+  env: string; checked_at: string; warnings: string[];
+  summary: { total: number; ok: number; late: number; on_demand: number; untracked: number };
+  objects: AdminObject[];
+}

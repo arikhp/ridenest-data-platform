@@ -147,3 +147,33 @@ select h3_cell, searching_sessions, unmet_sessions, unmet_search_rate,
 from exec_unmet_hex
 where city_code = %(city)s and searching_sessions > 0
 """
+
+# ---- Admin screen: Snowflake object metadata (no business data). The BI role sees BRONZE/SILVER objects and pipes
+# through metadata-only grants (REFERENCES / MONITOR), so these return structure and timestamps, never rows.
+ADMIN_TABLES = """
+select table_schema, table_name, table_type, is_dynamic, last_altered, row_count
+from information_schema.tables
+where table_schema in ('BRONZE', 'SILVER', 'GOLD')
+"""
+
+ADMIN_PIPES = """
+select pipe_catalog, pipe_schema, pipe_name
+from information_schema.pipes
+"""
+
+# SYSTEM$PIPE_STATUS only takes a constant, so it is asked once per pipe.
+ADMIN_PIPE_STATUS = """
+select system$pipe_status(%(pipe)s) as status
+"""
+
+ADMIN_DYNAMIC_TABLES = """
+select schema_name, name, target_lag_sec, latest_data_timestamp, last_completed_refresh_state,
+       scheduling_state:state::string as scheduling_state
+from table(information_schema.dynamic_tables())
+"""
+
+ADMIN_VIEW_REFS = """
+select referenced_schema_name, referenced_object_name
+from table(information_schema.get_object_references(
+    database_name => %(database)s, schema_name => %(schema)s, object_name => %(name)s))
+"""

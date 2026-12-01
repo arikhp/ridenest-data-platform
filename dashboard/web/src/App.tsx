@@ -6,11 +6,12 @@ import { ago, change, dayLong, dec1, eur, eurCompact, num, pct } from "./format"
 import { describe, STATUS_LABEL, worst } from "./freshness";
 import { CITY_COLOR, CITY_NAME } from "./theme";
 import { useApi } from "./useApi";
-import { LogoMark } from "./Logo";
 import { Icon, type IconName } from "./icons";
 import Demand from "./Demand";
 import Sidebar from "./Sidebar";
-import Welcome, { firstName } from "./Welcome";
+import Topbar from "./Topbar";
+import { useTheme } from "./useTheme";
+import Welcome from "./Welcome";
 
 type Preset = "7" | "30" | "90" | "365";
 const PRESETS: { value: Preset; label: string }[] = [
@@ -28,17 +29,15 @@ function addDays(iso: string, days: number): string {
   return d.toISOString().slice(0, 10);
 }
 
-type Theme = "light" | "dark";
-function savedTheme(): Theme {
-  try { return localStorage.getItem("rn-theme") === "dark" ? "dark" : "light"; } catch { return "light"; }
-}
-
 export default function App() {
-  const [theme, setTheme] = useState<Theme>(savedTheme);
+  const [theme, toggleTheme] = useTheme();
+  // Coming back from another screen (e.g. #admin -> #demand): the section did not exist when the hash changed.
   useEffect(() => {
-    document.documentElement.dataset.theme = theme;
-    try { localStorage.setItem("rn-theme", theme); } catch { /* private mode */ }
-  }, [theme]);
+    const id = window.location.hash.slice(1);
+    if (!id) return;
+    const t = window.setTimeout(() => document.getElementById(id)?.scrollIntoView(), 400);
+    return () => window.clearTimeout(t);
+  }, []);
   const [preset, setPreset] = useState<Preset>("30");
   const [city, setCity] = useState<City>("ALL");
   // The filter bar sticks under the (sticky) top bar: publish the top bar's height as --topbar-h.
@@ -76,25 +75,13 @@ export default function App() {
 
   const userName = me.data?.display_name ?? me.data?.name ?? "";
   const vsLabel = `vs prior ${preset === "365" ? "12 months" : `${preset} days`}`;
-  const today = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric" }).format(new Date());
 
   return (
     <div className="shell">
       <Welcome name={userName} ready={!!summary.data && !me.loading} asOf={last ? dayLong(last) : undefined} />
-      <Sidebar theme={theme} onTheme={() => setTheme(theme === "light" ? "dark" : "light")} user={userName} />
+      <Sidebar theme={theme} onTheme={toggleTheme} user={userName} />
       <div className="main">
-        <header className="topbar" ref={topbar}>
-          <div className="topbar-title">
-            <span className="topbar-logo"><LogoMark size={32} /></span>
-            <h1>Executive Dashboard</h1>
-            {env && env !== "prod" && <span className={`env env-${env}`}>{env}</span>}
-          </div>
-          <div className="topbar-right">
-            {userName && <span className="welcome-line"><Icon name="user" size={17} />Welcome, <strong>{firstName(userName) || userName}</strong></span>}
-            <span className="divider" aria-hidden />
-            <span className="today"><Icon name="calendar" size={17} />{today}</span>
-          </div>
-        </header>
+        <Topbar title="Executive Dashboard" env={env} userName={userName} barRef={topbar} />
 
         <div className="page">
           <div className="filters">
