@@ -50,3 +50,8 @@ export interface AdminData {
   summary: { total: number; ok: number; late: number; on_demand: number; untracked: number };
   objects: AdminObject[];
 }
+
+// Admin screen history (/api/admin/history): last 24 h in 48 half-hour bins per object ("SCHEMA.NAME").
+export interface HistoryBin { loads: number; rows: number; failed: number; empty: number }
+export interface ObjectHistory { bins: HistoryBin[]; loads: number; rows: number; failed: number; empty: number; last_rows: number | null }
+export interface AdminHistory { start: string; end: string; bin_minutes: number; objects: Record<string, ObjectHistory>; warnings: string[] }

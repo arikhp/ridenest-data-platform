@@ -77,3 +77,18 @@ export function groupHealth(all: AdminObject[]): GroupHealth {
   const tone: Tone = late ? "late" : total > 0 && ok === total ? "ok" : "idle";
   return { tone, ok, total, newestAge: ages.length ? Math.min(...ages) : null };
 }
+
+/** 4,739,842 -> "4.7M", 144,812 -> "145k", 840 -> "840". */
+export function compact(n: number): string {
+  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1).replace(/\.0$/, "")}M`;
+  if (n >= 10_000) return `${Math.round(n / 1000)}k`;
+  if (n >= 1_000) return `${(n / 1000).toFixed(1).replace(/\.0$/, "")}k`;
+  return String(n);
+}
+
+/** Age as a share of the limit, for the freshness bar (null when there is no limit to compare against). */
+export function freshness(o: AdminObject): { pct: number; tone: "ok" | "warn" | "late" } | null {
+  if (o.max_age_minutes == null || o.age_minutes == null || o.status === "on_demand" || o.status === "untracked") return null;
+  const r = o.age_minutes / o.max_age_minutes;
+  return { pct: Math.min(100, Math.round(r * 100)), tone: r >= 1 ? "late" : r >= 0.7 ? "warn" : "ok" };
+}

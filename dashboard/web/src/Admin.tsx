@@ -1,7 +1,9 @@
 import { useMemo, useState } from "react";
-import type { AdminData, AdminObject } from "./api";
+import type { AdminData, AdminHistory, AdminObject, ObjectHistory } from "./api";
+import LoadStrip from "./LoadStrip";
+import PipelineClock from "./PipelineClock";
 import { dur, live, nextRefresh, nightly, useNow } from "./clock";
-import { bottomLine, KIND, LAYER, limit, matches, scheduleIcon, STATUS, type KindFilter, type StatusFilter } from "./adminMeta";
+import { bottomLine, freshness, KIND, LAYER, limit, matches, scheduleIcon, STATUS, type KindFilter, type StatusFilter } from "./adminMeta";
 import { Card, Segmented, State } from "./components";
 import FlowDiagram from "./FlowDiagram";
 import { ago, num } from "./format";
@@ -29,6 +31,9 @@ const TILES: Tile[] = [
 
 export default function Admin() {
   const d = useApi<AdminData>("/api/admin/objects", {}, POLL_MS);
+  // 24 h load / refresh history: separate call (a dozen metadata queries), cached 10 min by the API.
+  const hist = useApi<AdminHistory>("/api/admin/history", {}, 10 * 60_000);
+  const hk = (o: AdminObject) => hist.data?.objects[`${o.schema}.${o.name}`];
   const [status, setStatus] = useState<StatusFilter>("all");
   const [kind, setKind] = useState<KindFilter>("all");
   const [q, setQ] = useState("");
@@ -66,6 +71,8 @@ export default function Admin() {
         <State loading={d.loading} error={d.error} empty={!d.data} height={120}>
           {d.data && (
             <>
+              <div className="admin-top">
+              <div className="admin-top-main">
               {bl && (
                 <p className={`bottom-line bl-${bl.tone}`} role="status">
                   <span className="bl-icon" aria-hidden><Icon name={bl.icon} size={18} /></span>
@@ -83,6 +90,9 @@ export default function Admin() {
                     <span className="atile-tip">{t.tip}</span>
                   </button>
                 ))}
+              </div>
+              </div>
+              <PipelineClock now={now} nightly={night} app={hist.data?.objects["BRONZE.PIPE_APP_EVENTS"]} start={hist.data?.start} />
               </div>
               {d.data.warnings.length > 0 && (
                 <p className="admin-warn"><Icon name="info" size={16} />{d.data.warnings.join(" ")} Those objects are missing from the list.</p>
@@ -123,14 +133,13 @@ export default function Admin() {
                     <th><Icon name="database" size={14} /> Object</th>
                     <th><Icon name="clock" size={14} /> Last refresh</th>
                     <th><Icon name="hourglass" size={14} /> Next refresh</th>
-                    <th><Icon name="repeat" size={14} /> Refreshes</th>
-                    <th><Icon name="hourglass" size={14} /> Late after</th>
-                    <th className="r"><Icon name="rows" size={14} /> Rows</th>
+                    <th><Icon name="repeat" size={14} /> Schedule</th>
+                    <th><Icon name="bars" size={14} /> Last 24 h</th>
                     <th><Icon name="snowflake" size={14} /> Snowflake</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {items.map((o) => <Row key={`${o.schema}.${o.name}`} o={o} now={now} />)}
+                  {items.map((o) => <Row key={`${o.schema}.${o.name}`} o={o} now={now} h={hk(o)} histLoading={hist.loading && !hist.data} />)}
                 </tbody>
               </table>
             </div>
@@ -153,17 +162,19 @@ function liveObjects(raw: AdminObject[], now: Date): AdminObject[] {
   });
 }
 
-function Row({ o, now }: { o: AdminObject; now: Date }) {
+function Row({ o, now, h, histLoading }: { o: AdminObject; now: Date; h?: ObjectHistory; histLoading: boolean }) {
+  const f = freshness(o);
   const s = STATUS[o.status];
   const next = nextRefresh(o, now);
   return (
     <tr className={`arow arow-${s.tone}`}>
       <td><span className={`apill apill-${s.tone}`}><Icon name={s.icon} size={14} />{s.label}</span></td>
-      <td className="aobj">
+      <td>
+        <div className="aobj">
         <span className="aobj-icon" aria-hidden><Icon name={KIND[o.kind].icon} size={16} /></span>
         <span className="aobj-text">
           {o.url ? <a className="aobj-link" href={o.url} target="_blank" rel="noopener noreferrer" title="Open in Snowflake"><strong>{o.name}</strong></a> : <strong>{o.name}</strong>}
-          <span className="muted">{KIND[o.kind].label}{o.sources?.length ? ` · reads ${o.sources.join(", ")}` : ""}</span>
+          <span className="muted">{KIND[o.kind].label}{o.rows != null ? ` · ${num(o.rows)} rows` : ""}{o.sources?.length ? ` · reads ${o.sources.join(", ")}` : ""}</span>
         </span>
         <span className="tip">
           <button type="button" className="tip-btn" aria-label={`What ${o.name} is for`}><Icon name="info" size={15} /></button>
@@ -174,16 +185,28 @@ function Row({ o, now }: { o: AdminObject; now: Date }) {
             <em><Icon name={STATUS[o.status].icon} size={13} />{o.note}</em>
           </span>
         </span>
+        </div>
       </td>
       <td title={o.refreshed_at ? stamp(o.refreshed_at) : undefined}>
         <span className="acell"><Icon name="clock" size={14} />
           {o.refreshed_at ? <>{ago(o.age_minutes)}<span className="muted"> · {stamp(o.refreshed_at)}</span></> : <span className="muted">never</span>}
         </span>
+        {f && (
+          <span className={`fbar fbar-${f.tone}`} title={`${f.pct}% of the time it may go without refreshing`}>
+            <span style={{ width: `${Math.max(3, f.pct)}%` }} />
+          </span>
+        )}
       </td>
       <td title={next.title}><span className={`acell next-${next.tone}`}><Icon name={next.tone === "late" ? "alert" : next.tone === "idle" ? "pause" : "hourglass"} size={14} />{next.text}</span></td>
-      <td><span className="acell"><Icon name={scheduleIcon(o)} size={14} />{o.expected}</span></td>
-      <td><span className="acell"><Icon name="hourglass" size={14} />{limit(o.max_age_minutes)}</span></td>
-      <td className="r">{o.rows == null ? <span className="muted">—</span> : num(o.rows)}</td>
+      <td>
+        <span className="acell"><Icon name={scheduleIcon(o)} size={14} />{o.expected}</span>
+        {o.max_age_minutes != null && <span className="acell sub-cell"><Icon name="hourglass" size={12} />late after {limit(o.max_age_minutes)}</span>}
+      </td>
+      <td className="hist-cell">
+        {h ? <LoadStrip h={h} verb={o.kind === "dynamic_table" ? "refreshes" : "loads"} />
+          : histLoading ? <span className="ls-loading" aria-label="Loading history" />
+          : <span className="muted ls-none">{o.kind === "view" ? "live, no loads" : o.kind === "pipe" || o.layer === "BRONZE" || o.kind === "dynamic_table" ? "nothing in 24 h" : "rebuilt by dbt"}</span>}
+      </td>
       <td>
         {o.url ? (
           <a className="sf-link" href={o.url} target="_blank" rel="noopener noreferrer" aria-label={`Open ${o.name} in Snowflake`}>

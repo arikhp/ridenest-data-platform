@@ -16,7 +16,7 @@ from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import admin
+from . import admin, history
 from . import queries as q
 from .cache import TTLCache
 from .db import QueryRunner, Snowflake
@@ -313,6 +313,41 @@ def admin_objects(db: Db):
         )
     out["warnings"] = warnings
     return out
+
+
+@app.get("/api/admin/history")
+def admin_history(db: Db):
+    """Last 24 h of loads (BRONZE tables and their pipes) and dynamic-table refreshes, in 48 half-hour bins."""
+    ttl = 600.0
+    warnings: list[str] = []
+    events: list = []
+    try:
+        tables = run(db, q.ADMIN_TABLES, ttl=settings.live_cache_ttl_s)
+    except Exception as exc:  # noqa: BLE001
+        log.warning("admin history tables failed: %s", exc)
+        tables = []
+    for t in tables:
+        if t.get("table_schema") == "BRONZE" and t.get("table_type") != "VIEW":
+            key = f"BRONZE.{t['table_name']}"
+            try:
+                events += history.copy_events(key, run(db, q.ADMIN_COPY_HISTORY, ttl=ttl, table=key))
+            except Exception as exc:  # noqa: BLE001
+                log.warning("admin copy history %s failed: %s", key, exc)
+                warnings.append(f"Could not read the load history of {t['table_name']}.")
+    try:
+        events += history.dt_events(run(db, q.ADMIN_DT_HISTORY, ttl=ttl))
+    except Exception as exc:  # noqa: BLE001
+        log.warning("admin dynamic table history failed: %s", exc)
+        warnings.append("Could not read the dynamic table refresh history.")
+    now = datetime.now(UTC)
+    start, end = history.window(now)
+    return {
+        "start": start.isoformat(),
+        "end": end.isoformat(),
+        "bin_minutes": history.BIN_MIN,
+        "objects": history.bin_events(now, events),
+        "warnings": warnings,
+    }
 
 
 # ---- React build (dashboard/web/dist), with SPA fallback ----
