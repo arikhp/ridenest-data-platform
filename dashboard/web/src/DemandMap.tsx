@@ -3,6 +3,7 @@ import "maplibre-gl/dist/maplibre-gl.css";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { City } from "./api";
 import { Segmented } from "./components";
+import { Icon } from "./icons";
 import { num, pct } from "./format";
 import { UNMET_RAMP, unmetStops } from "./demandMeta";
 import { bounds, CITY_CENTER, mapCityFor, nearCity, type MapCity } from "./mapStyle";
@@ -83,11 +84,11 @@ export default function DemandMap({ city }: { city: City }) {
       <div className="map demand-map" ref={el} role="region" aria-label={`Unmet demand map of ${CITY_NAME[mapCity]}`} />
       <div className="map-legend">
         <div>
-          <span className="lg-title">Searches with no scooter within 200 m · last hour</span>
+          <span className="lg-title dleg-title"><Icon name="search" size={14} />Searches with no scooter within 200 m · <Icon name="clock" size={13} />last hour</span>
           <div className="ramp" style={{ background: `linear-gradient(90deg, ${UNMET_RAMP.join(",")})` }} />
           <div className="ramp-labels"><span>fewer</span><span>{num(max)} per area</span></div>
         </div>
-        <span className="muted small">{hex.data ? `${num(fc.features.length)} areas with searches` : "…"}</span>
+        <span className="muted small dleg-title"><Icon name="hexagon" size={13} />{hex.data ? `${num(fc.features.length)} areas with searches` : "…"}</span>
       </div>
     </div>
   );

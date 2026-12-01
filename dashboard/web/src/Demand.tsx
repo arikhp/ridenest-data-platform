@@ -13,32 +13,24 @@ import { useApi } from "./useApi";
 const POLL_MS = 10 * 60_000;
 const DemandMap = lazy(() => import("./DemandMap"));
 
-type Tile = { icon: IconName; label: string; value: (p: DemandPeriod) => string; what: string; how: string; tone?: "bad" };
-// Tooltip text: what it means (plain words), then the exact rule. Same logic as dbt models/gold/demand/exec_demand_summary.sql.
+type Tile = { icon: IconName; label: string; value: (p: DemandPeriod) => string; tip: string; tone?: "bad" };
+// Tooltips: one short plain-words sentence each (no formulas).
 const TILES: Tile[] = [
-  { icon: "route", label: "Lost rides", value: (p) => num(p.est_lost_rides), tone: "bad",
-    what: "Rides we probably lost because a rider searched and the nearest scooter was more than 200 m away, so they gave up.",
-    how: "unmet sessions × (rides ÷ served sessions). Unmet = searched, nearest scooter > 200 m. Served = searched, scooter within 200 m: the share of those that rode is applied to the unmet ones." },
-  { icon: "money", label: "Lost revenue", value: (p) => eurCompact(p.est_lost_revenue_eur), tone: "bad",
-    what: "What those lost rides would have paid us.",
-    how: "lost rides × average fare of the rides in the same city and period, in EUR (Tel Aviv fares converted from ILS at the reference rate)." },
-  { icon: "check", label: "App → ride", value: (p) => pct(p.app_to_ride_rate),
-    what: "Out of every 100 app sessions, how many ended in a ride.",
-    how: "rides ÷ app sessions. A session runs from opening the app until it goes to the background." },
-  { icon: "pin", label: "Searches with no scooter near", value: (p) => pct(p.unmet_search_rate),
-    what: "How often a rider looked for a scooter and the closest one was too far to walk to.",
-    how: "unmet sessions ÷ searching sessions. Unmet: the nearest available scooter at search time was more than 200 m away." },
+  { icon: "walk", label: "Lost rides", value: (p) => num(p.est_lost_rides), tone: "bad",
+    tip: "Rides we probably missed: someone searched, the closest scooter was over 200 m away, and they gave up." },
+  { icon: "euro", label: "Lost revenue", value: (p) => eurCompact(p.est_lost_revenue_eur), tone: "bad",
+    tip: "What those missed rides would have paid us, at today's usual fare." },
+  { icon: "phone", label: "App → ride", value: (p) => pct(p.app_to_ride_rate),
+    tip: "Out of every 100 times the app is opened, how many end in a ride." },
+  { icon: "search", label: "Searches with no scooter near", value: (p) => pct(p.unmet_search_rate),
+    tip: "How often a rider looked for a scooter and the closest one was too far to walk to." },
   { icon: "lock", label: "Unlock failures", value: (p) => pct(p.unlock_failure_rate),
-    what: "How often a scooter refused to unlock: offline, battery too low, or payment declined.",
-    how: "failed unlock attempts ÷ all unlock attempts. Retries count as separate attempts, so a ride can follow a failed attempt." },
-  { icon: "money", label: "Payment failures", value: (p) => pct(p.payment_failure_rate),
-    what: "How often charging the rider after a ride failed.",
-    how: "failed payments ÷ all payments (one payment per finished ride)." },
-  { icon: "alert", label: "App errors per 1,000 sessions", value: (p) => dec1(p.app_errors_per_1k_sessions),
-    what: "Crashes and failed screens in the app. A sudden jump usually means an outage.",
-    how: "app error events ÷ app sessions × 1,000." },
+    tip: "How often a scooter would not unlock: offline, battery too low, or payment declined." },
+  { icon: "card", label: "Payment failures", value: (p) => pct(p.payment_failure_rate),
+    tip: "How often charging the rider after a ride did not go through." },
+  { icon: "bug", label: "App errors per 1,000 sessions", value: (p) => dec1(p.app_errors_per_1k_sessions),
+    tip: "App crashes and failed screens. A sudden jump usually means something is down." },
 ];
-const SCOPE = "Big number: last 24 hours of data; caption: last hour. From the app clickstream, refreshed every 30 minutes.";
 
 export default function Demand({ city }: { city: City }) {
   const d = useApi<DemandData>("/api/demand", { city }, POLL_MS);
@@ -67,31 +59,30 @@ export default function Demand({ city }: { city: City }) {
                     <span className="dtile-icon" aria-hidden><Icon name={t.icon} size={16} /></span>
                     <span className="dtile-label">{t.label}</span>
                     <span className="tip">
-                      <button type="button" className="tip-btn" aria-label={`How "${t.label}" is calculated`} aria-describedby={`tip-${t.icon}-${t.label.length}`}><Icon name="info" size={15} /></button>
+                      <button type="button" className="tip-btn" aria-label={`What "${t.label}" means`} aria-describedby={`tip-${t.icon}-${t.label.length}`}><Icon name="info" size={15} /></button>
                       <span role="tooltip" id={`tip-${t.icon}-${t.label.length}`} className="tip-box">
-                        <strong>{t.label}</strong>
-                        <span>{t.what}</span>
-                        <code>{t.how}</code>
-                        <em>{SCOPE}</em>
+                        <strong><span className="dtile-icon" aria-hidden><Icon name={t.icon} size={15} /></span>{t.label}</strong>
+                        <span>{t.tip}</span>
+                        <em><Icon name="clock" size={13} />Last 24 h · updated every 30 min</em>
                       </span>
                     </span>
                   </div>
                   <div className="dtile-value">{t.value(day)}</div>
-                  <div className="dtile-cap">last 24 h{hour ? ` · last hour ${t.value(hour)}` : ""}</div>
+                  <div className="dtile-cap"><Icon name="calendar" size={13} />24 h{hour ? <><span className="sep" /><Icon name="clock" size={13} />last hour {t.value(hour)}</> : null}</div>
                 </div>
               ))}
             </div>
             <div className="grid g-2-1 demand-grid">
               <div>
-                <h3 className="mini-title"><Icon name="live" size={16} />Unmet searches and conversion, every 30 minutes (24 h)</h3>
+                <h3 className="mini-title"><Icon name="search" size={16} />Searches with no scooter near, and <Icon name="phone" size={16} />app → ride, every 30 min</h3>
                 <Trend rows={d.data?.trend ?? []} />
               </div>
               <div>
-                <h3 className="mini-title"><Icon name="scooter" size={16} />Where to send scooters now</h3>
+                <h3 className="mini-title"><Icon name="scooter" size={16} /><Icon name="arrow" size={14} />Where to send scooters now</h3>
                 <Zones rows={d.data?.zones ?? []} />
               </div>
             </div>
-            <h3 className="mini-title"><Icon name="map" size={16} />Searches with no scooter nearby, last hour</h3>
+            <h3 className="mini-title"><Icon name="hexagon" size={16} />Where riders found no scooter, last hour</h3>
             <Suspense fallback={<div className="state skeleton" style={{ minHeight: 380 }} />}>
               <DemandMap city={city} />
             </Suspense>
@@ -113,7 +104,12 @@ function Trend({ rows }: { rows: DemandTrendRow[] }) {
         <YAxis tickFormatter={(v) => pct(v, 0)} {...axis} width={44} domain={[0, "auto"]} />
         <Tooltip contentStyle={{ background: "var(--surface)", border: "1px solid var(--border)", borderRadius: 8, color: "var(--text)" }}
           labelFormatter={(l) => clock(String(l))} formatter={(v: number) => pct(v)} />
-        <Legend iconType="circle" wrapperStyle={{ fontSize: 12 }} />
+        <Legend content={() => (
+          <div className="dlegend">
+            <span><Icon name="search" size={14} /><i style={{ background: "#e0603f" }} />Searches with no scooter near</span>
+            <span><Icon name="phone" size={14} /><i style={{ background: C.primary }} />App → ride</span>
+          </div>
+        )} />
         <Line isAnimationActive={false} type="monotone" dataKey="unmet_search_rate" name="Searches with no scooter near" stroke="#e0603f" strokeWidth={2.4} dot={false} />
         <Line isAnimationActive={false} type="monotone" dataKey="app_to_ride_rate" name="App → ride" stroke={C.primary} strokeWidth={2} strokeDasharray="5 4" dot={false} />
       </ComposedChart>
@@ -126,7 +122,7 @@ function Zones({ rows }: { rows: DemandZone[] }) {
   const max = Math.max(...rows.map((r) => r.est_lost_revenue_eur ?? 0), 1);
   return (
     <table className="zones">
-      <thead><tr><th>#</th><th>Zone</th><th className="r">Lost rides</th><th className="r">Lost revenue</th></tr></thead>
+      <thead><tr><th><Icon name="trophy" size={14} /></th><th><Icon name="pin" size={14} /> Zone</th><th className="r"><Icon name="walk" size={14} /> Lost rides</th><th className="r"><Icon name="euro" size={14} /> Lost revenue</th></tr></thead>
       <tbody>
         {rows.map((r, i) => (
           <tr key={r.zone_id}>
