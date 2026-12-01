@@ -23,7 +23,7 @@ function useActiveSection(): string {
         const top = entries.filter((e) => e.isIntersecting).sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top)[0];
         if (top) setActive(top.target.id);
       },
-      { rootMargin: "-80px 0px -55% 0px" },
+      { rootMargin: "-150px 0px -55% 0px" }, // below the sticky top bar + filter bar
     );
     els.forEach((e) => obs.observe(e));
     return () => obs.disconnect();
