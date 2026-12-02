@@ -7,6 +7,7 @@ tests) and returns no business data.
 
 import base64
 import binascii
+import contextvars
 import json
 import logging
 import time
@@ -47,9 +48,27 @@ def _key(sql: str, params: dict[str, Any]) -> tuple:
     return (sql, tuple(sorted((k, str(v)) for k, v in params.items())))
 
 
+# Refresh button: a request with ?refresh=1 re-reads anything cached more than a minute ago. The minute floor means a
+# viewer hammering the button (or several viewers at once) still shares one set of Snowflake queries.
+REFRESH_FLOOR_S = 60.0
+_refreshing: contextvars.ContextVar[bool] = contextvars.ContextVar("refreshing", default=False)
+
+
+@app.middleware("http")
+async def refresh_flag(request: Request, call_next):
+    token = _refreshing.set(request.query_params.get("refresh") == "1")
+    try:
+        return await call_next(request)
+    finally:
+        _refreshing.reset(token)
+
+
 def run(db: QueryRunner, sql: str, ttl: float | None = None, **params: Any) -> list[dict[str, Any]]:
     return cache.get_or_set(
-        _key(sql, params), settings.cache_ttl_s if ttl is None else ttl, lambda: db.query(sql, params)
+        _key(sql, params),
+        settings.cache_ttl_s if ttl is None else ttl,
+        lambda: db.query(sql, params),
+        REFRESH_FLOOR_S if _refreshing.get() else None,
     )
 
 

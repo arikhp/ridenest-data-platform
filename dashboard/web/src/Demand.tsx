@@ -44,18 +44,28 @@ export default function Demand({ city }: { city: City }) {
       icon="radar"
       subtitle={`${CITY_NAME[city]} · lost rides from the app clickstream, refreshed every hour`}
       className="demand"
+      busy={d.loading && !!d.data}
       right={d.data && (day
         ? <Badge status={demandStatus(age)} icon="clock">Updated {clock(day.as_of_utc)}</Badge>
         : <Badge status="missing">No app data yet</Badge>)}
     >
-      <State loading={d.loading} error={d.error} empty={!day} height={140}
+      {d.loading && !d.data ? (
+        <div className="demand-tiles" aria-busy>
+          {TILES.map((t) => (
+            <div key={t.label} className={`dtile dtile-loading ${t.tone === "bad" ? "bad" : ""}`}>
+              <div className="dtile-top"><span className="dtile-icon" aria-hidden><Icon name={t.icon} size={16} /></span><span className="dtile-label">{t.label}</span></div>
+              <span className="ph ph-tile" />
+              <span className="ph ph-line" />
+            </div>
+          ))}
+        </div>
+      ) : <State loading={d.loading} error={d.error} empty={!day} height={140}
         emptyText="The app clickstream has not been modelled yet. It fills every hour once the pipeline runs.">
         {day && (
-          <div className={d.loading ? "is-updating" : ""} aria-busy={d.loading}>
-            {d.loading && <span className="updating demand-updating" role="status"><span className="spin" aria-hidden />Updating {CITY_NAME[city]}…</span>}
+          <div aria-busy={d.loading}>
             <div className="demand-tiles">
               {TILES.map((t) => (
-                <div key={t.label} className={`dtile ${t.tone === "bad" ? "bad" : ""}`}>
+                <div key={t.label} className={`dtile ${t.tone === "bad" ? "bad" : ""} ${d.loading ? "dtile-loading" : ""}`}>
                   <div className="dtile-top">
                     <span className="dtile-icon" aria-hidden><Icon name={t.icon} size={16} /></span>
                     <span className="dtile-label">{t.label}</span>
@@ -89,7 +99,7 @@ export default function Demand({ city }: { city: City }) {
             </Suspense>
           </div>
         )}
-      </State>
+      </State>}
     </Card>
   );
 }

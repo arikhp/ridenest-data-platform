@@ -77,6 +77,7 @@ export default function Admin() {
         id="admin"
         title="Data health"
         icon="shield"
+        busy={d.loading && !!d.data}
         subtitle={`Every Snowflake pipe, table, dynamic table and view${env ? ` in ${env}` : ""}, and when it last refreshed`}
         right={d.data && (
           <span className="admin-clocks">
@@ -107,7 +108,7 @@ export default function Admin() {
               )}
               <div className="admin-tiles" role="group" aria-label="Filter by status">
                 {TILES.map((t) => (
-                  <button key={t.key} type="button" className={`atile atile-${t.key} ${status === t.key ? "on" : ""}`} aria-pressed={status === t.key} onClick={() => setStatus(status === t.key && t.key !== "all" ? "all" : t.key)}>
+                  <button key={t.key} type="button" className={`atile atile-${t.key} ${status === t.key ? "on" : ""} ${d.loading ? "atile-loading" : ""}`} aria-pressed={status === t.key} onClick={() => setStatus(status === t.key && t.key !== "all" ? "all" : t.key)}>
                     <span className="atile-top"><span className="atile-icon" aria-hidden><Icon name={t.icon} size={16} /></span><span className="atile-label">{t.label}</span></span>
                     <span className="atile-value">{t.value(counts)}</span>
                     <span className="atile-tip">{t.tip}</span>
@@ -133,7 +134,7 @@ export default function Admin() {
       </Card>
 
       {d.data && (
-        <Card title="Data flow" icon="route" subtitle="How data moves from our sources through Azure and Snowflake to this dashboard, live"
+        <Card title="Data flow" icon="route" busy={d.loading} subtitle="How data moves from our sources through Azure and Snowflake to this dashboard, live"
           right={<span className="badge ok"><i /><Icon name="refresh" size={15} />Live</span>}>
           <FlowDiagram objects={objects} nightly={night} onLayer={(l) => document.getElementById(`layer-${l}`)?.scrollIntoView({ behavior: "smooth", block: "start" })} />
         </Card>
@@ -146,7 +147,7 @@ export default function Admin() {
         const ok = items.filter((o) => o.status === "ok").length;
         const [tone, text] = late ? ["stale", `${late} late`] : ok === items.length ? ["ok", "All on time"] : ["idle", `${ok} on time · ${items.length - ok} not scheduled`];
         return (
-          <Card key={l} id={`layer-${l}`} title={LAYER[l].title} icon={LAYER[l].icon} subtitle={LAYER[l].blurb}
+          <Card key={l} id={`layer-${l}`} busy={d.loading || (hist.loading && !!hist.data)} title={LAYER[l].title} icon={LAYER[l].icon} subtitle={LAYER[l].blurb}
             right={<span className={`badge ${tone}`}><i /><Icon name={late ? "alert" : tone === "ok" ? "check" : "pause"} size={15} />{text} · {items.length}</span>}>
             <div className="admin-scroll">
               <table className="admin-table">

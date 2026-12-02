@@ -1,6 +1,8 @@
 from datetime import date
 
+from app import main
 from app import queries as q
+from app.cache import TTLCache
 
 
 def calls_for(db, sql):
@@ -59,6 +61,20 @@ def test_results_are_cached(client, db):
     client.get("/api/daily")
     client.get("/api/daily")
     assert len(calls_for(db, q.KPI_DAILY)) == 1
+
+
+def test_refresh_rereads_cached_results_older_than_a_minute(client, db, monkeypatch):
+    t = [0.0]
+    monkeypatch.setattr(main, "cache", TTLCache(clock=lambda: t[0]))
+    client.get("/api/daily")
+    t[0] = 30
+    client.get("/api/daily?refresh=1")
+    assert len(calls_for(db, q.KPI_DAILY)) == 1  # pressed again within a minute: shared result
+    t[0] = 120
+    client.get("/api/daily")
+    assert len(calls_for(db, q.KPI_DAILY)) == 1  # no refresh asked: the 5-minute cache still answers
+    client.get("/api/daily?refresh=1")
+    assert len(calls_for(db, q.KPI_DAILY)) == 2
 
 
 def test_top_zones_limit_is_bounded(client):

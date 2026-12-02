@@ -36,6 +36,23 @@ def test_ttl_cache_expires():
     assert c.get_or_set("k", 10, compute) == 2
 
 
+def test_cache_max_age_recomputes_older_entries_only():
+    t = [0.0]
+    c = TTLCache(clock=lambda: t[0])
+    n = [0]
+
+    def compute():
+        n[0] += 1
+        return n[0]
+
+    assert c.get_or_set("k", 300, compute) == 1
+    t[0] = 30
+    assert c.get_or_set("k", 300, compute, max_age_s=60) == 1  # younger than a minute: reused
+    t[0] = 90
+    assert c.get_or_set("k", 300, compute, max_age_s=60) == 2  # older: re-read
+    assert c.get_or_set("k", 300, compute) == 2
+
+
 def test_rows_to_dicts_makes_json_safe_values():
     out = rows_to_dicts(["DATE_DAY", "EUR"], [(date(2026, 11, 28), Decimal("12.50"))])
     assert out == [{"date_day": "2026-11-28", "eur": 12.5}]
