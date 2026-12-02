@@ -25,7 +25,7 @@ PURPOSE: dict[str, str] = {
     "RAW_REF_ZONES": "Zone map per city, used to place every trip and search in a neighbourhood.",
     "RAW_TRIP_EVENTS": "Nightly copy of ride start and end events; every trip is built from it.",
     # ---- SILVER (clean)
-    "APP_EVENTS": "Cleans the app clickstream every 30 minutes so the demand numbers can be built on it.",
+    "APP_EVENTS": "Cleans the app clickstream every hour so the demand numbers can be built on it.",
     "CITIES": "The cities we operate in and their tariffs.",
     "FX_RATES_TO_EUR": "Exchange rates, so every city's money can be reported in euros.",
     "MAINTENANCE_TICKETS": "Clean repair tickets, including which ones are still open.",
@@ -42,9 +42,9 @@ PURPOSE: dict[str, str] = {
     "ZONES": "Zones and their centre points, used to map trips and searches.",
     # ---- GOLD dynamic tables (every 30 minutes)
     "APP_SESSIONS": "One line per app visit and how it ended; the base of the lost-rides numbers.",
-    "DEMAND_FUNNEL_30MIN": "From app open to ride per zone, every 30 minutes; behind conversion and lost rides.",
-    "UNMET_DEMAND_HEX_30MIN": "Where riders found no scooter nearby, per map hexagon, every 30 minutes.",
-    "APP_HEALTH_30MIN": "Unlock failures, payment failures and app errors every 30 minutes; behind the app-health tiles.",
+    "DEMAND_FUNNEL_30MIN": "From app open to ride per zone and half hour; behind conversion and lost rides.",
+    "UNMET_DEMAND_HEX_30MIN": "Where riders found no scooter nearby, per map hexagon and half hour.",
+    "APP_HEALTH_30MIN": "Unlock failures, payment failures and app errors per half hour; behind the app-health tiles.",
     # ---- GOLD tables (nightly)
     "DIM_CITY": f"City reference used by every report; {FABRIC}.",
     "DIM_DATE": f"Calendar with weekends and peak days, so reports line up by day; {FABRIC}.",

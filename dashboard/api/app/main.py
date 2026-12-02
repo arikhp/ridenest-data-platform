@@ -272,8 +272,9 @@ def demand_hex(db: Db, map_city: Annotated[MapCity, Query(alias="map_city")]):
 @app.get("/api/admin/objects")
 def admin_objects(db: Db):
     """Admin screen: every pipe, table, dynamic table and view of this env with its last refresh and status.
-    Each metadata query is optional: if the role can't see one kind yet, the others still show."""
-    ttl = settings.live_cache_ttl_s
+    Each metadata query is optional: if the role can't see one kind yet, the others still show.
+    Cached 15 min so several viewers share one set of queries (each wakes the BI warehouse)."""
+    ttl = 900.0
     warnings: list[str] = []
 
     def safe(sql: str, what: str, ttl_s: float = ttl, warn: bool = True, **params: Any) -> list[dict[str, Any]]:
@@ -318,11 +319,11 @@ def admin_objects(db: Db):
 @app.get("/api/admin/history")
 def admin_history(db: Db):
     """Last 24 h of loads (BRONZE tables and their pipes) and dynamic-table refreshes, in 48 half-hour bins."""
-    ttl = 600.0
+    ttl = 1800.0
     warnings: list[str] = []
     events: list = []
     try:
-        tables = run(db, q.ADMIN_TABLES, ttl=settings.live_cache_ttl_s)
+        tables = run(db, q.ADMIN_TABLES, ttl=900.0)
     except Exception as exc:  # noqa: BLE001
         log.warning("admin history tables failed: %s", exc)
         tables = []

@@ -1,16 +1,18 @@
 {#
   App clickstream ("lost-rides radar") models.
 
-  demand_config(): Dynamic Table on WH_<ENV>_DEMAND (own resource monitor), 30-minute target lag, incremental refresh,
+  demand_config(): Dynamic Table on WH_<ENV>_DEMAND (own resource monitor), 60-minute target lag, incremental refresh,
   in the real env schemas; a plain view in PR CI schemas (DBT_SCHEMA_PREFIX set) so a pull request never leaves
   tables behind that refresh on their own. --vars '{demand_dynamic: true}' forces Dynamic Tables in a PR schema
-  (local testing; drop the schemas after). Upstream tables use lag DOWNSTREAM: they refresh only when a 30-minute
+  (local testing; drop the schemas after). Upstream tables use lag DOWNSTREAM: they refresh only when a 60-minute
   table downstream needs them, so one refresh cycle wakes the warehouse once.
+  Lag history: 30 minutes cost ~1 credit/day/env (measured 2026-12-01/02, each refresh wakes the XS warehouse for
+  at least a minute), so it was raised to 60 minutes (owner's choice, 2026-12-02). The data stays in 30-minute windows.
 
   nearest_zone(lat, lon): the operating zone whose centroid is closest (same rule as trips), as a CASE expression
   built from SILVER.ZONES at run time: no join, so it stays incremental-friendly.
 #}
-{% macro demand_config(lag='30 minutes') -%}
+{% macro demand_config(lag='60 minutes') -%}
     {%- if env_var('DBT_SCHEMA_PREFIX', '') | trim and not var('demand_dynamic', false) -%}
         {{ return({'materialized': 'view'}) }}
     {%- else -%}

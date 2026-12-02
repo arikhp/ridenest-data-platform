@@ -119,7 +119,7 @@ module "snowflake" {
   monthly_credit_quota           = var.credit_quota
   transformer_can_create_schemas = true # per-PR dbt schemas
   service_user_public_keys       = { for k, key in tls_private_key.svc : k => trimspace(replace(replace(key.public_key_pem, "-----BEGIN PUBLIC KEY-----", ""), "-----END PUBLIC KEY-----", "")) }
-  demand_credit_quota            = 3    # WH_DEV_DEMAND: app clickstream Dynamic Tables (~0.4 credits/day/env expected)
+  demand_credit_quota            = 3    # WH_DEV_DEMAND: app clickstream Dynamic Tables (~0.5 credits/day at the 60-min lag)
   admin_screen_enabled           = true # dashboard Admin screen: metadata-only grants (preprod/prod after approval)
   bi_user = {
     password       = random_password.bi.result

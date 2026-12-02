@@ -6,9 +6,10 @@ describe("demand helpers", () => {
     expect(ageMinutes("2026-12-01T17:00:00", Date.parse("2026-12-01T17:45:00Z"))).toBe(45);
     expect(ageMinutes(null)).toBeNull();
   });
-  it("grades freshness for a 30-minute pipeline", () => {
+  it("grades freshness for the hourly refresh", () => {
     expect(demandStatus(40)).toBe("ok");
-    expect(demandStatus(120)).toBe("warn");
+    expect(demandStatus(120)).toBe("ok");
+    expect(demandStatus(180)).toBe("warn");
     expect(demandStatus(400)).toBe("stale");
     expect(demandStatus(null)).toBe("missing");
   });
