@@ -150,24 +150,39 @@ st.dataframe(status_col(qq).rename(columns={"failing_share": "share"}), hide_ind
 st.subheader(f"{'4' if TWIN else '3'} · Business sanity")
 if len(biz):
     d = pd.to_datetime(biz["date_day"].iloc[0]).strftime("%a %d %b")
-    w = pd.to_datetime(biz["compared_with"].iloc[0]).strftime("%a %d %b")
     st.caption(
-        f"{d} against {w}, per city. Over ±30% is worth a look, over ±50% is flagged; weather and holidays can explain it."
+        f"{d} per city, against that city's own last 28 days. Swings of ±50% are normal (rainy days lose about 45% of "
+        "rides, weekends gain 20%), so a day is flagged only outside the range the city has shown: just outside "
+        "is worth a look, far outside or no trips at all is a fail."
     )
-    chart = biz[["city_code", "trips_change", "revenue_change"]].copy()
-    chart[["trips_change", "revenue_change"]] = chart[["trips_change", "revenue_change"]].astype(float) * 100
-    st.bar_chart(
-        chart.rename(columns={"trips_change": "Trips, % change", "revenue_change": "Revenue, % change"}).set_index(
-            "city_code"
-        ),
-        height=240,
+    chart = biz[["city_code", "trips_min", "trips_usual", "trips_max", "trips"]].rename(
+        columns={
+            "trips_min": "Quietest day",
+            "trips_usual": "Usual day",
+            "trips_max": "Busiest day",
+            "trips": "Latest day",
+        }
     )
-    b = biz[["status", "city_code", "trips", "trips_week_before", "collected_eur", "collected_eur_week_before"]].rename(
+    st.bar_chart(chart.set_index("city_code").astype(float), height=260)
+    b = biz[
+        [
+            "status",
+            "city_code",
+            "trips",
+            "trips_usual",
+            "trips_min",
+            "trips_max",
+            "collected_eur",
+            "collected_eur_usual",
+        ]
+    ].rename(
         columns={
             "city_code": "city",
-            "trips_week_before": "trips a week before",
+            "trips_usual": "usual trips",
+            "trips_min": "quietest",
+            "trips_max": "busiest",
             "collected_eur": "collected €",
-            "collected_eur_week_before": "collected € a week before",
+            "collected_eur_usual": "usual €",
         }
     )
     st.dataframe(status_col(b), hide_index=True, use_container_width=True)
