@@ -45,8 +45,9 @@ export function live(o: AdminObject, now: Date): AdminObject {
   let status: ObjectStatus = o.status;
   let note = o.note;
   if (o.status === "ok" && o.max_age_minutes != null && age > o.max_age_minutes) {
-    status = "late";
-    note = `Last refresh ${dur(age)} ago; should be within ${dur(o.max_age_minutes)}.`;
+    // Only Snowflake can say it is late (it may have refreshed since the last check): ask, don't assume.
+    status = "checking";
+    note = `No refresh seen for ${dur(age)} (limit ${dur(o.max_age_minutes)}); checking Snowflake now.`;
   } else if (o.status === "ok" && o.schedule !== "view") {
     note = note.replace(/^Refreshed .*? ago/, `Refreshed ${dur(age)} ago`);
   }
@@ -60,6 +61,7 @@ export interface Next { text: string; tone: NextTone; title: string }
 export function nextRefresh(o: AdminObject, now: Date): Next {
   if (o.schedule === "view" || o.kind === "view") return { text: "always live", tone: "idle", title: "A view has no refresh of its own." };
   if (o.status === "on_demand" || o.status === "untracked") return { text: "by hand", tone: "idle", title: "Not scheduled in this environment." };
+  if (o.status === "checking") return { text: "checking…", tone: "warn", title: "Past its limit on this clock; asking Snowflake whether it refreshed." };
   if (!o.refreshed_at) return { text: "never ran", tone: "late", title: "It has never refreshed." };
   const last = new Date(o.refreshed_at);
   if (o.schedule === "batch") {
@@ -76,7 +78,7 @@ export function nextRefresh(o: AdminObject, now: Date): Next {
   const due = minutes(now, new Date(last.getTime() + cadence * MIN));
   if (due > 0) return { text: `in ~${dur(due)}`, tone: "ok", title: `Expected about every ${cadence} min (an estimate).` };
   const age = minutes(last, now);
-  if (o.max_age_minutes == null || age <= o.max_age_minutes) return { text: "any minute", tone: "warn", title: `Due now; late after ${dur(o.max_age_minutes ?? cadence)}.` };
+  if (o.max_age_minutes == null || age <= o.max_age_minutes) return { text: "due now", tone: "idle", title: `Due about now (it may already have run since the last check); late after ${dur(o.max_age_minutes ?? cadence)}.` };
   return { text: `overdue ${dur(age - o.max_age_minutes)}`, tone: "late", title: `Should have refreshed within ${dur(o.max_age_minutes)}.` };
 }
 

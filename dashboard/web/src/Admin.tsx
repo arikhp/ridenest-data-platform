@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { AdminData, AdminHistory, AdminObject, ObjectHistory } from "./api";
 import LoadStrip from "./LoadStrip";
 import PipelineClock from "./PipelineClock";
@@ -33,7 +33,9 @@ const TILES: Tile[] = [
 ];
 
 export default function Admin() {
-  const d = useApi<AdminData>("/api/admin/objects", {}, POLL_MS, IDLE_MS);
+  // `verify` > 0 asks the API for a fresh (uncached) check: done before anything is shown as late.
+  const [verify, setVerify] = useState(0);
+  const d = useApi<AdminData>("/api/admin/objects", verify ? { fresh: 1, n: verify } : {}, POLL_MS, IDLE_MS);
   // 24 h load / refresh history: separate call (a dozen metadata queries), cached 10 min by the API.
   const hist = useApi<AdminHistory>("/api/admin/history", {}, HISTORY_POLL_MS, IDLE_MS);
   const hk = (o: AdminObject) => hist.data?.objects[`${o.schema}.${o.name}`];
@@ -41,11 +43,23 @@ export default function Admin() {
   const [kind, setKind] = useState<KindFilter>("all");
   const [q, setQ] = useState("");
   // Live clocks: ages, late/on-time and countdowns are recomputed every 30 s in the browser (no extra queries).
-  const now = useNow(30_000);
+  const clockNow = useNow(30_000);
+  // Paused: no new data for longer than one poll (page left untouched, or tab hidden). Then everything is shown as
+  // of the last check instead of drifting into false "late" on the local clock.
+  const pausedAt = d.data && d.at && clockNow.getTime() - d.at > POLL_MS + 90_000 ? new Date(d.at) : null;
+  const now = pausedAt ?? clockNow;
   const objects = useMemo(() => liveObjects(d.data?.objects ?? [], now), [d.data, now]);
+  const lastVerify = useRef(0);
+  const checking = objects.some((o) => o.status === "checking");
+  useEffect(() => {
+    if (checking && !pausedAt && !d.loading && Date.now() - lastVerify.current > 65_000) {
+      lastVerify.current = Date.now();
+      setVerify((v) => v + 1);
+    }
+  }, [checking, pausedAt, d.loading]);
   const counts: Counts = {
     total: objects.length,
-    ok: objects.filter((o) => o.status === "ok").length,
+    ok: objects.filter((o) => o.status === "ok" || o.status === "checking").length,
     late: objects.filter((o) => o.status === "late").length,
     idle: objects.filter((o) => o.status === "on_demand" || o.status === "untracked").length,
   };
@@ -74,6 +88,12 @@ export default function Admin() {
         <State loading={d.loading} error={d.error} empty={!d.data} height={120}>
           {d.data && (
             <>
+              {pausedAt && (
+                <p className="admin-paused" role="status">
+                  <Icon name="pause" size={16} />
+                  <span><strong>Paused at {clock(pausedAt.toISOString())}.</strong> Nobody has used this page for a while, so it stopped asking Snowflake (to save credits). Everything below is as of that moment. Move the mouse or click to update.</span>
+                </p>
+              )}
               <div className="admin-top">
               <div className="admin-top-main">
               {bl && (
@@ -157,11 +177,14 @@ export default function Admin() {
 function liveObjects(raw: AdminObject[], now: Date): AdminObject[] {
   const ticked = raw.map((o) => (o.kind === "view" ? o : live(o, now)));
   const late = new Set(ticked.filter((o) => o.status === "late").map((o) => o.name));
+  const checking = new Set(ticked.filter((o) => o.status === "checking").map((o) => o.name));
   return ticked.map((o) => {
     if (o.kind !== "view") return o;
     const v = live({ ...o, max_age_minutes: null }, now);
     const bad = o.sources?.find((s) => late.has(s));
-    return bad && v.status === "ok" ? { ...v, status: "late", note: `Reads ${bad}, which is late.` } : v;
+    if (bad && v.status === "ok") return { ...v, status: "late", note: `Reads ${bad}, which is late.` };
+    const unsure = o.sources?.find((s) => checking.has(s));
+    return unsure && v.status === "ok" ? { ...v, status: "checking", note: `Reads ${unsure}, which is being checked.` } : v;
   });
 }
 
@@ -170,8 +193,8 @@ function Row({ o, now, h, histLoading }: { o: AdminObject; now: Date; h?: Object
   const s = STATUS[o.status];
   const next = nextRefresh(o, now);
   return (
-    <tr className={`arow arow-${s.tone}`}>
-      <td><span className={`apill apill-${s.tone}`}><Icon name={s.icon} size={14} />{s.label}</span></td>
+    <tr className={`arow arow-${s.pill ?? s.tone}`}>
+      <td><span className={`apill apill-${s.pill ?? s.tone}`}><Icon name={s.icon} size={14} />{s.label}</span></td>
       <td>
         <div className="aobj">
         <span className="aobj-icon" aria-hidden><Icon name={KIND[o.kind].icon} size={16} /></span>

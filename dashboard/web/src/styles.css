@@ -463,3 +463,7 @@ button.fbox:hover, button.fbox:focus-visible { outline: none; box-shadow: 0 0 0 
 .pc-key-night { width: 14px; height: 4px; border-radius: 2px; background: currentColor; }
 .pc-key-dot { width: 7px; height: 7px; border-radius: 50%; background: #29b5e8; }
 .admin-table { min-width: 980px; }
+.apill-warn { color: #b45309; background: color-mix(in srgb, #d97706 14%, transparent); }
+:root[data-theme="dark"] .apill-warn { color: #fbbf24; }
+.admin-paused { display: flex; align-items: flex-start; gap: 10px; margin: 0 0 14px; padding: 12px 14px; border-radius: 12px; border: 1px dashed var(--border); background: var(--grid); font-size: 13.5px; line-height: 1.45; color: var(--text); }
+.admin-paused svg { flex: none; margin-top: 2px; color: var(--muted); }
