@@ -4,8 +4,10 @@ import type { IconName } from "./icons";
 export type StatusFilter = "all" | "ok" | "late" | "idle";
 export type KindFilter = "all" | ObjectKind;
 
-export const STATUS: Record<ObjectStatus, { label: string; tone: "ok" | "late" | "idle"; icon: IconName }> = {
+// tone = which status filter it belongs to; pill = its colour (defaults to tone).
+export const STATUS: Record<ObjectStatus, { label: string; tone: "ok" | "late" | "idle"; icon: IconName; pill?: "warn" }> = {
   ok: { label: "On time", tone: "ok", icon: "check" },
+  checking: { label: "Checking…", tone: "ok", icon: "refresh", pill: "warn" },
   late: { label: "Late", tone: "late", icon: "alert" },
   on_demand: { label: "Not scheduled", tone: "idle", icon: "pause" },
   untracked: { label: "Not tracked", tone: "idle", icon: "info" },
@@ -22,7 +24,7 @@ export function scheduleIcon(o: AdminObject): IconName {
 /** One plain sentence for the top of the screen. */
 export function bottomLine(objects: AdminObject[], env: string): { tone: "ok" | "late" | "idle"; icon: IconName; text: string } {
   const late = objects.filter((o) => o.status === "late");
-  const ok = objects.filter((o) => o.status === "ok").length;
+  const ok = objects.filter((o) => o.status === "ok" || o.status === "checking").length;
   const idle = objects.length - late.length - ok;
   if (late.length) {
     const names = late.slice(0, 3).map((o) => o.name).join(", ");
@@ -71,7 +73,7 @@ export interface GroupHealth { tone: Tone; ok: number; total: number; newestAge:
 export function groupHealth(all: AdminObject[]): GroupHealth {
   const objects = all.filter((o) => o.status !== "untracked");
   const total = objects.length;
-  const ok = objects.filter((o) => o.status === "ok").length;
+  const ok = objects.filter((o) => o.status === "ok" || o.status === "checking").length;
   const late = objects.some((o) => o.status === "late");
   const ages = objects.map((o) => o.age_minutes).filter((a): a is number => a != null);
   const tone: Tone = late ? "late" : total > 0 && ok === total ? "ok" : "idle";

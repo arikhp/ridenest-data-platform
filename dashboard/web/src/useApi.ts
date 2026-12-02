@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { get } from "./api";
 
-export interface Loadable<T> { data: T | null; error: string | null; loading: boolean }
+/** `at`: when the data last arrived (ms since epoch). */
+export interface Loadable<T> { data: T | null; error: string | null; loading: boolean; at?: number }
 
 const hidden = () => typeof document !== "undefined" && document.visibilityState === "hidden";
 
@@ -25,7 +26,7 @@ export function useApi<T>(path: string, params: Record<string, string | number |
     const load = () => {
       setState((s) => ({ ...s, loading: true }));
       get<T>(path, params, ctrl.signal)
-        .then((data) => setState({ data, error: null, loading: false }))
+        .then((data) => setState({ data, error: null, loading: false, at: Date.now() }))
         .catch((e: unknown) => {
           if (ctrl.signal.aborted) return;
           setState((s) => ({ data: s.data, error: e instanceof Error ? e.message : String(e), loading: false }));

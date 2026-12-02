@@ -9,6 +9,7 @@ import base64
 import binascii
 import json
 import logging
+import time
 from datetime import UTC, date, datetime, timedelta
 from typing import Annotated, Any
 
@@ -42,9 +43,19 @@ def get_db() -> QueryRunner:
 Db = Annotated[QueryRunner, Depends(get_db)]
 
 
+def _key(sql: str, params: dict[str, Any]) -> tuple:
+    return (sql, tuple(sorted((k, str(v)) for k, v in params.items())))
+
+
 def run(db: QueryRunner, sql: str, ttl: float | None = None, **params: Any) -> list[dict[str, Any]]:
-    key = (sql, tuple(sorted((k, str(v)) for k, v in params.items())))
-    return cache.get_or_set(key, settings.cache_ttl_s if ttl is None else ttl, lambda: db.query(sql, params))
+    return cache.get_or_set(
+        _key(sql, params), settings.cache_ttl_s if ttl is None else ttl, lambda: db.query(sql, params)
+    )
+
+
+# Admin screen: a viewer may ask for a fresh check (?fresh=1) when something looks late, at most once a minute overall.
+ADMIN_FRESH_EVERY_S = 60.0
+_admin_forced_at = -1e9
 
 
 def data_range(db: QueryRunner) -> tuple[date, date]:
@@ -270,12 +281,22 @@ def demand_hex(db: Db, map_city: Annotated[MapCity, Query(alias="map_city")]):
 
 
 @app.get("/api/admin/objects")
-def admin_objects(db: Db):
+def admin_objects(db: Db, fresh: bool = False):
     """Admin screen: every pipe, table, dynamic table and view of this env with its last refresh and status.
     Each metadata query is optional: if the role can't see one kind yet, the others still show.
-    Cached 15 min so several viewers share one set of queries (each wakes the BI warehouse)."""
-    ttl = 900.0
+    Cached 5 min so several viewers share one set of queries (each wakes the BI warehouse). `fresh=1` skips the cache
+    (rate-limited): the screen asks for it before showing anything as late, so a stale cache never shows a false alarm."""
+    global _admin_forced_at
+    ttl = 300.0
     warnings: list[str] = []
+    if fresh and time.monotonic() - _admin_forced_at >= ADMIN_FRESH_EVERY_S:
+        _admin_forced_at = time.monotonic()
+        for sql in (q.ADMIN_TABLES, q.ADMIN_PIPES, q.ADMIN_DYNAMIC_TABLES):
+            cache.forget(_key(sql, {}))
+        for p in run(db, q.ADMIN_PIPES, ttl=ttl):
+            cache.forget(
+                _key(q.ADMIN_PIPE_STATUS, {"pipe": f"{p['pipe_catalog']}.{p['pipe_schema']}.{p['pipe_name']}"})
+            )
 
     def safe(sql: str, what: str, ttl_s: float = ttl, warn: bool = True, **params: Any) -> list[dict[str, Any]]:
         try:

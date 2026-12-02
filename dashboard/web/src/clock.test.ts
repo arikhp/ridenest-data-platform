@@ -18,16 +18,16 @@ describe("clock", () => {
     expect(lastNightly(NOW).toISOString()).toBe("2026-12-01T02:30:00.000Z");
     expect(lastNightly(new Date("2026-12-01T01:00:00Z")).toISOString()).toBe("2026-11-30T02:30:00.000Z");
   });
-  it("ages tick and an on-time object turns late the moment it passes its limit", () => {
+  it("ages tick and an on-time object past its limit is re-checked, not marked late", () => {
     const later = new Date(NOW.getTime() + 27 * 60_000); // 31 min old
     const x = live(o({}), later);
     expect(x.age_minutes).toBe(31);
-    expect(x.status).toBe("late");
+    expect(x.status).toBe("checking"); // red only once Snowflake confirms
     expect(live(o({}), NOW).note).toBe("Refreshed 4 min ago, within the 30 min limit.");
   });
   it("counts down to the next refresh, then due, then overdue", () => {
     expect(nextRefresh(o({}), NOW).text).toBe("in ~6 min");
-    expect(nextRefresh(o({ refreshed_at: ago(15) }), NOW)).toMatchObject({ text: "any minute", tone: "warn" });
+    expect(nextRefresh(o({ refreshed_at: ago(15) }), NOW)).toMatchObject({ text: "due now", tone: "idle" });
     expect(nextRefresh(o({ refreshed_at: ago(40) }), NOW)).toMatchObject({ text: "overdue 10 min", tone: "late" });
     expect(nextRefresh(o({ kind: "view", schedule: "view" }), NOW).text).toBe("always live");
     expect(nextRefresh(o({ status: "on_demand" }), NOW).text).toBe("by hand");

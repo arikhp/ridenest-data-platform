@@ -39,7 +39,8 @@ export async function get<T>(path: string, params: Record<string, string | numbe
 
 // Admin screen (/api/admin/objects): Snowflake objects and how fresh they are.
 export type ObjectKind = "pipe" | "table" | "dynamic_table" | "view";
-export type ObjectStatus = "ok" | "late" | "on_demand" | "untracked";
+// "checking" is client-only: past its limit on the browser clock, waiting for Snowflake to confirm.
+export type ObjectStatus = "ok" | "late" | "on_demand" | "untracked" | "checking";
 export interface AdminObject {
   layer: "INGESTION" | "BRONZE" | "SILVER" | "GOLD"; schema: string; name: string; kind: ObjectKind; about: string;
   refreshed_at: string | null; age_minutes: number | null; expected: string; max_age_minutes: number | null;
