@@ -4,9 +4,10 @@
 # owner) grants SELECT on them itself (to READER, and the fingerprint to the twin's READER).
 # The app gets its own X-Small warehouse behind its own monitor, so an app left open can never eat the pipelines' credits.
 resource "snowflake_schema" "sanity" {
-  database = snowflake_database.this.name
-  name     = "SANITY"
-  comment  = "Sanity app: data checks (dbt views) and the Streamlit app that shows them"
+  database     = snowflake_database.this.name
+  name         = "SANITY"
+  is_transient = "false" # explicit: dev's adopted schema reads "false", and "default" would force a replacement
+  comment      = "Sanity app: data checks (dbt views) and the Streamlit app that shows them"
 }
 
 resource "snowflake_grant_privileges_to_account_role" "transformer_sanity_schema" {
