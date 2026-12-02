@@ -511,3 +511,16 @@ button.fbox:hover, button.fbox:focus-visible { outline: none; box-shadow: 0 0 0 
 .aobj-text .muted { display: inline-flex; align-items: center; gap: 5px; }
 .aobj-text .muted svg { flex: none; }
 .sub-cell.next-late { color: var(--stale); }
+
+/* ---- Chart / table / map first load: bars rising in a wave, spinner and label */
+.loading-ph { position: relative; display: flex; flex-direction: column; justify-content: flex-end; gap: 14px; padding: 18px 18px 14px; border-radius: 12px; background: color-mix(in srgb, var(--grid) 55%, transparent); overflow: hidden; }
+.lp-bars { display: flex; align-items: flex-end; gap: clamp(4px, 1.6%, 14px); }
+.lp-bars span { flex: 1; border-radius: 6px 6px 2px 2px; background: color-mix(in srgb, var(--primary) 22%, transparent); transform-origin: bottom; animation: lp-rise 1.3s ease-in-out infinite; }
+@keyframes lp-rise { 0%, 100% { transform: scaleY(0.35); opacity: 0.55; } 50% { transform: scaleY(1); opacity: 1; } }
+.loading-ph::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(100deg, transparent 30%, color-mix(in srgb, var(--surface) 45%, transparent) 50%, transparent 70%); background-size: 250% 100%; animation: sweep 1.6s ease-in-out infinite; }
+.lp-label { display: inline-flex; align-items: center; justify-content: center; gap: 8px; font-size: 13px; font-weight: 500; color: var(--primary); }
+/* Reloading a chart that already shows data: dim it under a moving shimmer (with the running bar on top). */
+.card.is-busy > .card-body { position: relative; }
+.card.is-busy > .card-body > * { opacity: 0.55; transition: opacity 0.2s; }
+.card.is-busy > .card-body::after { content: ""; position: absolute; inset: 0; pointer-events: none; border-radius: 12px; background: linear-gradient(100deg, transparent 30%, color-mix(in srgb, var(--primary) 8%, transparent) 50%, transparent 70%); background-size: 250% 100%; animation: sweep 1.3s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { .lp-bars span, .loading-ph::after, .card.is-busy > .card-body::after { animation: none; } }

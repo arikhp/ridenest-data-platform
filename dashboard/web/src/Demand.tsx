@@ -1,7 +1,7 @@
 import { lazy, Suspense } from "react";
 import { CartesianGrid, ComposedChart, Legend, Line, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import type { City, Demand as DemandData, DemandPeriod, DemandTrendRow, DemandZone } from "./api";
-import { Badge, Card, State } from "./components";
+import { Badge, Card, Loading, State } from "./components";
 import { dec1, eurCompact, num, pct } from "./format";
 import { Icon, type IconName } from "./icons";
 import { ageMinutes, clock, demandStatus } from "./demandMeta";
@@ -94,7 +94,7 @@ export default function Demand({ city }: { city: City }) {
               </div>
             </div>
             <h3 className="mini-title"><Icon name="hexagon" size={16} />Where riders found no scooter, last hour</h3>
-            <Suspense fallback={<div className="state skeleton" style={{ minHeight: 380 }} />}>
+            <Suspense fallback={<Loading height={380} label="Loading the map…" />}>
               <DemandMap city={city} />
             </Suspense>
           </div>
