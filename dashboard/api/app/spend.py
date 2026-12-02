@@ -15,6 +15,7 @@ LABELS = {
     "": ("Pipelines", "Nightly loads and dbt builds"),
     "_BI": ("Dashboard", "This dashboard and the Fabric report"),
     "_DEMAND": ("Lost-rides radar", "The hourly app clickstream models"),
+    "_SANITY": ("Sanity app", "The data checks app in Snowflake, only while open"),
 }
 
 

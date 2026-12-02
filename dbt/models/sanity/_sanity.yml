@@ -1,0 +1,31 @@
+version: 2
+
+# Checks shown by the Sanity app (Streamlit in Snowflake, dbt/sanity_app). Views: computed when the app opens, so
+# they cost nothing between looks. Every row has a status: pass | warn | fail.
+models:
+  - name: sanity_reconciliation
+    description: "Layer-to-layer reconciliation: pairs of numbers that must be equal (Bronze → Silver → Gold)."
+    columns:
+      - name: check_name
+        data_tests: [not_null]
+      - name: status
+        data_tests:
+          - accepted_values:
+              arguments: { values: ["pass", "fail"] }
+  - name: sanity_quality
+    description: "Data quality rules: rows breaking each rule, with warn / fail thresholds."
+    columns:
+      - name: status
+        data_tests:
+          - accepted_values:
+              arguments: { values: ["pass", "warn", "fail"] }
+  - name: sanity_business
+    description: "Latest full day per city against the same weekday a week before (trips and collected revenue)."
+    columns:
+      - name: city_code
+        data_tests: [not_null, unique]
+  - name: sanity_fingerprint
+    description: "Row count and checksum of the batch tables; preprod and prod must match. Readable by the twin env's READER (counts and hashes only)."
+    columns:
+      - name: table_name
+        data_tests: [not_null, unique]
