@@ -196,7 +196,7 @@ function Gauge({ m }: { m: Monitor }) {
         <text x={C} y={76} textAnchor="middle" className="g-sub">{m.used.toFixed(2)} / {m.quota}</text>
       </svg>
       <div className="gauge-text">
-        <strong><Icon name={m.label === "Dashboard" ? "bars" : m.label === "Pipelines" ? "pipe" : "radar"} size={15} />{m.label}</strong>
+        <strong><Icon name={m.label === "Dashboard" ? "bars" : m.label === "Pipelines" ? "pipe" : m.label === "Sanity app" ? "shield" : "radar"} size={15} />{m.label}</strong>
         <span className="muted">{m.about}</span>
         <span className={`gauge-verdict next-${tone === "late" ? "late" : tone === "warn" ? "warn" : "ok"}`}>
           <Icon name={m.status === "ok" ? "check" : "alert"} size={13} />{m.early ? verdict : <>On pace for {m.projected.toFixed(1)} credits · {verdict}</>}

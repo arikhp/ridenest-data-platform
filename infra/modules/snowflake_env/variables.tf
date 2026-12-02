@@ -64,3 +64,15 @@ variable "admin_screen_enabled" {
   type        = bool
   default     = false
 }
+
+variable "sanity_credit_quota" {
+  description = "Monthly credits for WH_<ENV>_SANITY, the warehouse of the Sanity app (Streamlit in Snowflake). Hard stop at 100%."
+  type        = number
+  default     = 2
+}
+
+variable "sanity_twin_env" {
+  description = "The env whose SANITY fingerprint this env's app compares with (preprod <-> prod); null for none."
+  type        = string
+  default     = null
+}

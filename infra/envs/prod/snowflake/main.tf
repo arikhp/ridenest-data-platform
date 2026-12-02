@@ -118,8 +118,10 @@ module "snowflake" {
   auto_ingest_gate         = try(time_sleep.queue_role_propagation[0].id, "")
   monthly_credit_quota     = var.credit_quota
   service_user_public_keys = { for k, key in tls_private_key.svc : k => trimspace(replace(replace(key.public_key_pem, "-----BEGIN PUBLIC KEY-----", ""), "-----END PUBLIC KEY-----", "")) }
-  demand_credit_quota      = 15   # WH_PROD_DEMAND: app clickstream Dynamic Tables (~0.5 credits/day at the 60-min lag)
-  admin_screen_enabled     = true # dashboard Admin screen: metadata-only grants (prod rollout approved 2026-12-02)
+  demand_credit_quota      = 15        # WH_PROD_DEMAND: app clickstream Dynamic Tables (~0.5 credits/day at the 60-min lag)
+  sanity_credit_quota      = 2         # WH_PROD_SANITY: the Sanity app (Streamlit in Snowflake), only while someone has it open
+  sanity_twin_env          = "preprod" # the app proves prod holds the same batch data as preprod
+  admin_screen_enabled     = true      # dashboard Admin screen: metadata-only grants (prod rollout approved 2026-12-02)
   bi_user = {
     password       = random_password.bi.result
     rsa_public_key = trimspace(replace(replace(tls_private_key.bi.public_key_pem, "-----BEGIN PUBLIC KEY-----", ""), "-----END PUBLIC KEY-----", ""))

@@ -75,6 +75,11 @@ jobs:
         if: inputs.command == 'build'
         run: dbt build # default: keep going after a failure so the summary lists every problem
 
+      # The Sanity app (Streamlit in Snowflake) reads the SANITY views this build just refreshed.
+      - name: Deploy the Sanity app
+        if: inputs.command == 'build' && inputs.environment != ''
+        run: python sanity_app/deploy.py
+
       - name: Drop PR schemas
         if: inputs.command == 'cleanup'
         run: |

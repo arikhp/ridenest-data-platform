@@ -29,6 +29,13 @@ models:
         +meta: { domain: core }
       facts:
         +meta: { domain: core }
+    sanity:
+      # Checks for the Sanity app: cheap views, computed when the app opens. See models/sanity/_sanity.yml.
+      +schema: sanity
+      +materialized: view
+      +tags: ["sanity"]
+      +grants: { select: ["{{ target.name | upper }}_READER"] }
+      +post-hook: ["{{ sanity_schema_usage() }}"]
 
 seeds:
   ridenest:
