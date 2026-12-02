@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import type { City, CityRevenueRow, DailyRow, FleetRow, Freshness, Live, MaintenanceRow, Me, MonthlyRow, RetentionRow, Summary, ZoneRow } from "./api";
 import { DailyTrend, FleetEfficiency, MaintenanceByIssue, MonthlyRevenue, RetentionCurves } from "./charts";
-import { Badge, Card, Kpi, Segmented, State } from "./components";
+import { Badge, Card, Kpi, Loading, Segmented, State } from "./components";
 import { ago, change, dayLong, dec1, eur, eurCompact, num, pct } from "./format";
 import { describe, STATUS_LABEL, worst } from "./freshness";
 import { CITY_COLOR, CITY_NAME } from "./theme";
@@ -173,10 +173,10 @@ export default function App() {
 
           <Card id="map" title="Map" icon="pin" subtitle="Where trips start and end over the selected period, and where every vehicle is right now" className="map-card">
             {params ? (
-              <Suspense fallback={<div className="state skeleton" style={{ minHeight: 460 }} />}>
+              <Suspense fallback={<Loading height={460} label="Loading the map…" />}>
                 <MapView city={city} start={params.start} end={params.end} />
               </Suspense>
-            ) : <div className="state skeleton" style={{ minHeight: 460 }} />}
+            ) : <Loading height={460} label="Loading the map…" />}
           </Card>
 
           <div id="revenue" className="grid g-1-1">

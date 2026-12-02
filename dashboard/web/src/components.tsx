@@ -41,9 +41,22 @@ export function Badge({ status, children, title, icon }: { status: Status; child
   return <span className={`badge ${status}`} title={title}><i />{icon && <Icon name={icon} size={15} />}{children}</span>;
 }
 
+/** Placeholder while a chart, table or map loads for the first time: bars rising in a wave, a spinner and a label. */
+export function Loading({ height = 260, label = "Loading…" }: { height?: number; label?: string }) {
+  const bars = Math.max(6, Math.min(16, Math.round(height / 22)));
+  return (
+    <div className="loading-ph" style={{ minHeight: height }} role="status" aria-label={label}>
+      <div className="lp-bars" aria-hidden style={{ height: Math.max(60, height - 70) }}>
+        {Array.from({ length: bars }, (_, i) => <span key={i} style={{ animationDelay: `${(i * 0.09).toFixed(2)}s`, height: `${30 + ((i * 37) % 55)}%` }} />)}
+      </div>
+      <span className="lp-label"><span className="spin" aria-hidden />{label}</span>
+    </div>
+  );
+}
+
 export function State({ loading, error, empty, children, height = 260, emptyText = "No data for this selection yet." }: { loading: boolean; error: string | null; empty?: boolean; children: ReactNode; height?: number; emptyText?: string }) {
   if (error) return <div className="state error" style={{ minHeight: height }}>Couldn't load this view. It will retry with the next refresh.</div>;
-  if (loading && empty) return <div className="state skeleton" style={{ minHeight: height }} />;
+  if (loading && empty) return <Loading height={height} />;
   if (empty) return <div className="state" style={{ minHeight: height }}>{emptyText}</div>;
   return <>{children}</>;
 }
