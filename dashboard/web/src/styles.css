@@ -419,28 +419,6 @@ button.fbox:hover, button.fbox:focus-visible { outline: none; box-shadow: 0 0 0 
 .ls-loading { display: block; width: 150px; height: 30px; border-radius: 6px; background: linear-gradient(90deg, var(--grid), var(--surface), var(--grid)); background-size: 200% 100%; animation: shimmer 1.4s linear infinite; }
 @keyframes shimmer { to { background-position: -200% 0; } }
 @media (prefers-reduced-motion: reduce) { .ls-loading { animation: none; } }
-.pclock { margin: 0; display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 10px 8px; border: 1px solid var(--border); border-radius: 14px; background: var(--surface); }
-.pc-face { fill: var(--bg); stroke: var(--border); }
-.pc-tick { stroke: var(--muted); stroke-width: 1; opacity: 0.5; }
-.pc-tick-major { stroke-width: 2; opacity: 0.9; }
-.pc-hour { font-size: 10px; font-weight: 600; fill: var(--muted); }
-.pc-dot-none { fill: var(--grid); }
-.pc-dot-ok { fill: #29b5e8; }
-.pc-dot-warn { fill: #d97706; }
-.pc-dot-bad { fill: var(--stale); }
-.pc-night { fill: none; stroke-width: 7; stroke-linecap: round; }
-.pc-night-ok { stroke: var(--ok); } .pc-night-warn { stroke: #d97706; } .pc-night-late { stroke: var(--stale); } .pc-night-idle { stroke: var(--border); }
-.pc-moon { font-size: 12px; fill: var(--muted); }
-.pc-hand { stroke: var(--primary); stroke-width: 3; stroke-linecap: round; }
-.pc-hand-tip { fill: var(--primary); }
-.pc-pin { fill: var(--surface); stroke: var(--primary); stroke-width: 2.5; }
-.pc-time { font-size: 19px; font-weight: 700; fill: var(--text); font-variant-numeric: tabular-nums; }
-.pc-utc { font-size: 10px; font-weight: 600; letter-spacing: 0.08em; fill: var(--muted); }
-.pclock figcaption { display: flex; flex-direction: column; gap: 4px; font-size: 11.5px; color: var(--muted); }
-.pc-cap { display: inline-flex; align-items: center; gap: 6px; }
-.pc-key { display: inline-block; flex: none; }
-.pc-key-night { width: 14px; height: 4px; border-radius: 2px; background: currentColor; }
-.pc-key-dot { width: 7px; height: 7px; border-radius: 50%; background: #29b5e8; }
 .admin-table { min-width: 720px; }
 .apill-warn { color: #b45309; background: color-mix(in srgb, #d97706 14%, transparent); }
 :root[data-theme="dark"] .apill-warn { color: #fbbf24; }
@@ -503,9 +481,6 @@ button.fbox:hover, button.fbox:focus-visible { outline: none; box-shadow: 0 0 0 
 .layer.open .layer-chev { transform: rotate(180deg); }
 .layer.open .layer-head { border-radius: 16px 16px 0 0; }
 .layer .card-body { padding-top: 0; }
-.flow-wrap { display: flex; flex-direction: column; gap: 18px; }
-.flow-wrap .pclock { flex-direction: row; align-self: flex-start; gap: 18px; padding: 10px 18px 10px 10px; }
-@media (max-width: 700px) { .flow-wrap .pclock { flex-direction: column; align-self: center; } }
 .aobj-link { display: inline-flex; align-items: center; gap: 5px; }
 .aobj-link svg { color: #29b5e8; flex: none; }
 .aobj-text .muted { display: inline-flex; align-items: center; gap: 5px; }

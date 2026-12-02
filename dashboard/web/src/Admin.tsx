@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { AdminData, AdminHistory, AdminObject, ObjectHistory } from "./api";
 import LoadStrip from "./LoadStrip";
-import PipelineClock from "./PipelineClock";
 import { dur, live, nextRefresh, nightly, useNow } from "./clock";
 import { bottomLine, freshness, KIND, LAYER, limit, matches, scheduleIcon, STATUS, type KindFilter, type StatusFilter } from "./adminMeta";
 import { Card, Segmented, State } from "./components";
@@ -148,10 +147,7 @@ export default function Admin() {
       {d.data && tab === "flow" && (
         <Card title="Data flow" icon="route" busy={d.loading} subtitle="How data moves from our sources through Azure and Snowflake to this dashboard, live. Click a box to see its objects."
           right={<span className="badge ok"><i /><Icon name="refresh" size={15} />Live</span>}>
-          <div className="flow-wrap">
-            <FlowDiagram objects={objects} nightly={night} onLayer={goToLayer} />
-            <PipelineClock now={now} nightly={night} app={hist.data?.objects["BRONZE.PIPE_APP_EVENTS"]} start={hist.data?.start} />
-          </div>
+          <FlowDiagram objects={objects} nightly={night} onLayer={goToLayer} />
         </Card>
       )}
 
