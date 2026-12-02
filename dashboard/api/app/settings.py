@@ -21,6 +21,8 @@ class Settings:
     # Batch data changes once a night, live data every 10 minutes: cache accordingly.
     cache_ttl_s: int = field(default_factory=lambda: int(os.environ.get("CACHE_TTL_S", "300")))
     live_cache_ttl_s: int = field(default_factory=lambda: int(os.environ.get("LIVE_CACHE_TTL_S", "300")))
+    # Public repo whose `daily` workflow runs are shown as the nightly run history (no token needed).
+    github_repo: str = field(default_factory=lambda: os.environ.get("GITHUB_REPO", "arikhp/ridenest-data-platform"))
     static_dir: Path = field(
         default_factory=lambda: Path(os.environ.get("STATIC_DIR", Path(__file__).resolve().parents[2] / "web" / "dist"))
     )

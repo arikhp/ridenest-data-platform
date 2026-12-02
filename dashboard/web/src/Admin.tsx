@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { AdminData, AdminHistory, AdminObject, ObjectHistory } from "./api";
 import LoadStrip from "./LoadStrip";
 import { dur, live, nextRefresh, nightly, useNow } from "./clock";
@@ -8,14 +8,16 @@ import FlowDiagram from "./FlowDiagram";
 import { ago, num } from "./format";
 import { Icon, type IconName } from "./icons";
 import { useApi } from "./useApi";
+import type { NightlyData, SpendData, VolumeData } from "./api";
+import { NightlyPanel, SpendPanel, VolumePanel, nightlyIssue, spendIssues, volumeIssues } from "./Insights";
 
 // Each check wakes the env's BI warehouse (preprod's budget is 3 credits a month), so: objects every 15 min,
 // history every 30 min, nothing once the page has been untouched for 20 min. The clocks keep ticking in between.
 const POLL_MS = 15 * 60_000;
 const HISTORY_POLL_MS = 30 * 60_000;
 const IDLE_MS = 20 * 60_000;
-type Tab = "health" | "flow";
-const TABS: { value: Tab; label: string }[] = [{ value: "health", label: "Health" }, { value: "flow", label: "Data flow" }];
+type Tab = "health" | "flow" | "volume" | "nightly" | "spend";
+const INSIGHTS_POLL_MS = 30 * 60_000;
 const KINDS: { value: KindFilter; label: string }[] = [
   { value: "all", label: "All" }, { value: "pipe", label: "Pipes" }, { value: "table", label: "Tables" },
   { value: "dynamic_table", label: "Dynamic tables" }, { value: "view", label: "Views" },
@@ -77,6 +79,18 @@ export default function Admin() {
   const filtering = status !== "all" || kind !== "all" || q.trim() !== "";
   const isOpen = (l: string, late: number) => opened[l] ?? (filtering || late > 0);
   const [tab, setTab] = useState<Tab>("health");
+  // Insights: volume shares its cached load history with the strips; spend is a free SHOW; nightly comes from GitHub.
+  const vol = useApi<VolumeData>("/api/admin/volume", {}, INSIGHTS_POLL_MS, IDLE_MS);
+  const nights = useApi<NightlyData>("/api/admin/nightly", {}, INSIGHTS_POLL_MS, IDLE_MS);
+  const spent = useApi<SpendData>("/api/admin/spend", {}, INSIGHTS_POLL_MS, IDLE_MS);
+  const flag = (n: number) => (n ? <span className="tab-flag">{n}</span> : null);
+  const TABS: { value: Tab; label: ReactNode }[] = [
+    { value: "health", label: <><Icon name="shield" size={14} />Health</> },
+    { value: "flow", label: <><Icon name="route" size={14} />Data flow</> },
+    { value: "volume", label: <><Icon name="rows" size={14} />Volume{flag(volumeIssues(vol.data))}</> },
+    { value: "nightly", label: <><Icon name="moon" size={14} />Nightly runs{flag(nightlyIssue(nights.data))}</> },
+    { value: "spend", label: <><Icon name="snowflake" size={14} />Spend{flag(spendIssues(spent.data))}</> },
+  ];
   const goToLayer = (l: AdminObject["layer"]) => {
     setTab("health");
     setOpened((o) => ({ ...o, [l]: true }));
@@ -150,6 +164,10 @@ export default function Admin() {
           <FlowDiagram objects={objects} nightly={night} onLayer={goToLayer} />
         </Card>
       )}
+
+      {tab === "volume" && <VolumePanel v={vol} />}
+      {tab === "nightly" && <NightlyPanel n={nights} env={env} />}
+      {tab === "spend" && <SpendPanel s={spent} />}
 
       {d.data && tab === "health" && layers.length === 0 && <Card title="Nothing matches" icon="search"><p className="muted">No object matches these filters.</p></Card>}
 

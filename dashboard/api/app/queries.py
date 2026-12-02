@@ -180,10 +180,14 @@ from table(information_schema.get_object_references(
 
 # Admin screen history (last 24 h): every file loaded into a BRONZE table (Snowpipe or COPY INTO), and every
 # dynamic-table refresh. Metadata only; needs the same MONITOR / REFERENCES grants as the object list.
+# 14 days: the last 24 h feed the load strips, all 14 days the volume check (one cached query serves both).
 ADMIN_COPY_HISTORY = """
 select pipe_name, last_load_time, row_count, status
-from table(information_schema.copy_history(table_name => %(table)s, start_time => dateadd(hour, -24, current_timestamp())))
+from table(information_schema.copy_history(table_name => %(table)s, start_time => dateadd(day, -14, current_timestamp())))
 """
+
+# Spend gauge: only the monitors this role was granted MONITOR on (its own env's).
+ADMIN_RESOURCE_MONITORS = "show resource monitors"
 
 ADMIN_DT_HISTORY = """
 select schema_name, name, state, refresh_end_time, statistics:numInsertedRows::number as rows_inserted

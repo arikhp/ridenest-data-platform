@@ -56,3 +56,19 @@ export interface AdminData {
 export interface HistoryBin { loads: number; rows: number; failed: number; empty: number }
 export interface ObjectHistory { bins: HistoryBin[]; loads: number; rows: number; failed: number; empty: number; last_rows: number | null }
 export interface AdminHistory { start: string; end: string; bin_minutes: number; objects: Record<string, ObjectHistory>; warnings: string[] }
+
+// Admin insights: data volume (/api/admin/volume), nightly runs (/api/admin/nightly), spend (/api/admin/spend).
+export interface VolumeDay { day: string; rows: number; files: number; failed: number }
+export interface VolumeTable {
+  name: string; continuous: boolean; days: VolumeDay[];
+  status: "ok" | "low" | "missing" | "no_baseline"; usual: number | null; day: string; rows: number; expected: number | null; ratio: number | null; note: string;
+}
+export interface VolumeData { tables: VolumeTable[]; warnings: string[]; low_ratio: number }
+export interface NightStep { name: "Generate" | "Data Factory" | "dbt"; minutes: number | null; conclusion: string | null }
+export interface Night { started_at: string | null; minutes: number | null; conclusion: string | null; url: string | null; event: string; steps: NightStep[] }
+export interface NightlyData { nights: Night[]; typical_minutes: number | null; failed: number; warnings: string[] }
+export interface Monitor {
+  name: string; label: string; about: string; quota: number; used: number; pct: number | null; projected: number;
+  cycle_start: string; cycle_end: string; days_left: number; status: "ok" | "high" | "over"; early: boolean;
+}
+export interface SpendData { monitors: Monitor[]; warnings: string[] }
