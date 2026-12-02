@@ -10,8 +10,11 @@ import { ago, num } from "./format";
 import { Icon, type IconName } from "./icons";
 import { useApi } from "./useApi";
 
-// Metadata changes every few minutes at most; the API caches it for 5.
-const POLL_MS = 5 * 60_000;
+// Each check wakes the env's BI warehouse (preprod's budget is 3 credits a month), so: objects every 15 min,
+// history every 30 min, nothing once the page has been untouched for 20 min. The clocks keep ticking in between.
+const POLL_MS = 15 * 60_000;
+const HISTORY_POLL_MS = 30 * 60_000;
+const IDLE_MS = 20 * 60_000;
 const KINDS: { value: KindFilter; label: string }[] = [
   { value: "all", label: "All" }, { value: "pipe", label: "Pipes" }, { value: "table", label: "Tables" },
   { value: "dynamic_table", label: "Dynamic tables" }, { value: "view", label: "Views" },
@@ -30,9 +33,9 @@ const TILES: Tile[] = [
 ];
 
 export default function Admin() {
-  const d = useApi<AdminData>("/api/admin/objects", {}, POLL_MS);
+  const d = useApi<AdminData>("/api/admin/objects", {}, POLL_MS, IDLE_MS);
   // 24 h load / refresh history: separate call (a dozen metadata queries), cached 10 min by the API.
-  const hist = useApi<AdminHistory>("/api/admin/history", {}, 10 * 60_000);
+  const hist = useApi<AdminHistory>("/api/admin/history", {}, HISTORY_POLL_MS, IDLE_MS);
   const hk = (o: AdminObject) => hist.data?.objects[`${o.schema}.${o.name}`];
   const [status, setStatus] = useState<StatusFilter>("all");
   const [kind, setKind] = useState<KindFilter>("all");
@@ -64,7 +67,7 @@ export default function Admin() {
         right={d.data && (
           <span className="admin-clocks">
             <span className="badge live-clock" title="Your time, and UTC (what Snowflake and the pipelines run on)"><Icon name="clock" size={15} />{local} · <span className="muted">{utc} UTC</span></span>
-            <span className="badge ok" title={`Last checked ${clock(d.data.checked_at)}. Snowflake is checked again every 5 minutes; the clocks tick in between.`}><i /><Icon name="refresh" size={15} />Checked {dur((now.getTime() - new Date(d.data.checked_at).getTime()) / 60_000)} ago</span>
+            <span className="badge ok" title={`Last checked ${clock(d.data.checked_at)}. Snowflake is checked again every 15 minutes while you use the page; the clocks tick in between.`}><i /><Icon name="refresh" size={15} />Checked {dur((now.getTime() - new Date(d.data.checked_at).getTime()) / 60_000)} ago</span>
           </span>
         )}
       >

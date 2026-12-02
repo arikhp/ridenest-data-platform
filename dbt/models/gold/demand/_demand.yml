@@ -1,6 +1,7 @@
 version: 2
 
-# Lost-rides radar: app clickstream every 30 minutes (functions/ingest/ridenest_ingest/app_events.py).
+# Lost-rides radar: app clickstream lands every 30 minutes (functions/ingest/ridenest_ingest/app_events.py);
+# the Dynamic Tables refresh every 60 minutes (dbt/macros/demand.sql).
 # Dynamic Tables on WH_<ENV>_DEMAND in dev/preprod/prod (macros/demand.sql); views in PR CI schemas.
 models:
   - name: app_sessions

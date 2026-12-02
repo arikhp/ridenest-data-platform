@@ -8,9 +8,9 @@ import { ageMinutes, clock, demandStatus } from "./demandMeta";
 import { C, CITY_COLOR, CITY_NAME } from "./theme";
 import { useApi } from "./useApi";
 
-// The models refresh every 30 minutes; a 10-minute poll shows each refresh soon enough without keeping the
+// The models refresh every hour; a 20-minute poll shows each refresh soon enough without keeping the
 // BI warehouse awake (each poll is a Snowflake query).
-const POLL_MS = 10 * 60_000;
+const POLL_MS = 20 * 60_000;
 const DemandMap = lazy(() => import("./DemandMap"));
 
 type Tile = { icon: IconName; label: string; value: (p: DemandPeriod) => string; tip: string; tone?: "bad" };
@@ -42,14 +42,14 @@ export default function Demand({ city }: { city: City }) {
       id="demand"
       title="Demand & conversion"
       icon="radar"
-      subtitle={`${CITY_NAME[city]} · lost rides from the app clickstream, refreshed every 30 minutes`}
+      subtitle={`${CITY_NAME[city]} · lost rides from the app clickstream, refreshed every hour`}
       className="demand"
       right={d.data && (day
         ? <Badge status={demandStatus(age)} icon="clock">Updated {clock(day.as_of_utc)}</Badge>
         : <Badge status="missing">No app data yet</Badge>)}
     >
       <State loading={d.loading} error={d.error} empty={!day} height={140}
-        emptyText="The app clickstream has not been modelled yet. It fills every 30 minutes once the pipeline runs.">
+        emptyText="The app clickstream has not been modelled yet. It fills every hour once the pipeline runs.">
         {day && (
           <div className={d.loading ? "is-updating" : ""} aria-busy={d.loading}>
             {d.loading && <span className="updating demand-updating" role="status"><span className="spin" aria-hidden />Updating {CITY_NAME[city]}…</span>}
@@ -64,7 +64,7 @@ export default function Demand({ city }: { city: City }) {
                       <span role="tooltip" id={`tip-${t.icon}-${t.label.length}`} className="tip-box">
                         <strong><span className="dtile-icon" aria-hidden><Icon name={t.icon} size={15} /></span>{t.label}</strong>
                         <span>{t.tip}</span>
-                        <em><Icon name="clock" size={13} />Last 24 h · updated every 30 min</em>
+                        <em><Icon name="clock" size={13} />Last 24 h · updated every hour</em>
                       </span>
                     </span>
                   </div>
@@ -75,7 +75,7 @@ export default function Demand({ city }: { city: City }) {
             </div>
             <div className="grid g-2-1 demand-grid">
               <div>
-                <h3 className="mini-title"><Icon name="search" size={16} />Searches with no scooter near, and <Icon name="phone" size={16} />app → ride, every 30 min</h3>
+                <h3 className="mini-title"><Icon name="search" size={16} />Searches with no scooter near, and <Icon name="phone" size={16} />app → ride, per 30 minutes</h3>
                 <Trend rows={d.data?.trend ?? []} />
               </div>
               <div>

@@ -13,10 +13,10 @@ export function ageMinutes(utcIso: string | null | undefined, now = Date.now()):
   return Number.isNaN(t) ? null : Math.max(0, Math.round((now - t) / 60_000));
 }
 
-/** Badge status for a 30-minute pipeline: fresh within 75 min, late up to 3 h, stale after. */
+/** Badge status for the hourly demand refresh (30-minute windows): fresh within 2 h, late up to 4 h, stale after. */
 export function demandStatus(age: number | null): "ok" | "warn" | "stale" | "missing" {
   if (age == null) return "missing";
-  return age <= 75 ? "ok" : age <= 180 ? "warn" : "stale";
+  return age <= 120 ? "ok" : age <= 240 ? "warn" : "stale";
 }
 
 /** Unmet-demand ramp (light -> coral), stops at 0, 25%, 50%, 100% of the busiest hexagon. */
