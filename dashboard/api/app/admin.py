@@ -224,7 +224,7 @@ def build(
         oldest = min((t for t in times if t), default=None)
         worst = next((s for s in srcs if s["status"] == "late"), None)
         if not srcs:
-            note = "Reads Snowflake's own metadata, so there is nothing to time."
+            note = "The tables it reads can't be seen from the dashboard, so there is nothing to time."
         elif worst:
             note = f"Reads {worst['name']}, which is late."
         elif status == "on_demand":
