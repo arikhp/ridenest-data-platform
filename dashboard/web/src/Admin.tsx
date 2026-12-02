@@ -15,6 +15,8 @@ import { useApi } from "./useApi";
 const POLL_MS = 15 * 60_000;
 const HISTORY_POLL_MS = 30 * 60_000;
 const IDLE_MS = 20 * 60_000;
+type Tab = "health" | "flow";
+const TABS: { value: Tab; label: string }[] = [{ value: "health", label: "Health" }, { value: "flow", label: "Data flow" }];
 const KINDS: { value: KindFilter; label: string }[] = [
   { value: "all", label: "All" }, { value: "pipe", label: "Pipes" }, { value: "table", label: "Tables" },
   { value: "dynamic_table", label: "Dynamic tables" }, { value: "view", label: "Views" },
@@ -71,12 +73,24 @@ export default function Admin() {
   const utc = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: "UTC" }).format(now);
   const local = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit" }).format(now);
 
+  // Layers: collapsed to one line each; a layer with something late opens on its own, and filtering opens what matches.
+  const [opened, setOpened] = useState<Record<string, boolean>>({});
+  const filtering = status !== "all" || kind !== "all" || q.trim() !== "";
+  const isOpen = (l: string, late: number) => opened[l] ?? (filtering || late > 0);
+  const [tab, setTab] = useState<Tab>("health");
+  const goToLayer = (l: AdminObject["layer"]) => {
+    setTab("health");
+    setOpened((o) => ({ ...o, [l]: true }));
+    window.setTimeout(() => document.getElementById(`layer-${l}`)?.scrollIntoView({ behavior: "smooth", block: "start" }), 50);
+  };
+
   return (
     <>
       <Card
         id="admin"
         title="Data health"
         icon="shield"
+        busy={d.loading && !!d.data}
         subtitle={`Every Snowflake pipe, table, dynamic table and view${env ? ` in ${env}` : ""}, and when it last refreshed`}
         right={d.data && (
           <span className="admin-clocks">
@@ -94,79 +108,87 @@ export default function Admin() {
                   <span><strong>Paused at {clock(pausedAt.toISOString())}.</strong> Nobody has used this page for a while, so it stopped asking Snowflake (to save credits). Everything below is as of that moment. Move the mouse or click to update.</span>
                 </p>
               )}
-              <div className="admin-top">
-              <div className="admin-top-main">
               {bl && (
-                <p className={`bottom-line bl-${bl.tone}`} role="status">
+                <div className={`status-strip bl-${bl.tone}`} role="status">
                   <span className="bl-icon" aria-hidden><Icon name={bl.icon} size={18} /></span>
-                  <span>
-                    <strong>Bottom line</strong>{bl.text}
+                  <span className="ss-text">
+                    <span>{bl.text}</span>
                     <span className={`bl-next next-${night.tone}`} title={night.title}><Icon name="moon" size={14} />Nightly batch: {night.text}</span>
                   </span>
-                </p>
+                  <span className="ss-chips" role="group" aria-label="Filter by status">
+                    {TILES.map((t) => (
+                      <button key={t.key} type="button" title={t.tip} className={`schip schip-${t.key} ${t.key === "late" && counts.late ? "has-late" : ""} ${status === t.key ? "on" : ""} ${d.loading ? "schip-loading" : ""}`} aria-pressed={status === t.key}
+                        onClick={() => { setStatus(status === t.key && t.key !== "all" ? "all" : t.key); setTab("health"); }}>
+                        <Icon name={t.icon} size={14} /><strong>{t.value(counts)}</strong>{t.label}
+                      </button>
+                    ))}
+                  </span>
+                </div>
               )}
-              <div className="admin-tiles" role="group" aria-label="Filter by status">
-                {TILES.map((t) => (
-                  <button key={t.key} type="button" className={`atile atile-${t.key} ${status === t.key ? "on" : ""}`} aria-pressed={status === t.key} onClick={() => setStatus(status === t.key && t.key !== "all" ? "all" : t.key)}>
-                    <span className="atile-top"><span className="atile-icon" aria-hidden><Icon name={t.icon} size={16} /></span><span className="atile-label">{t.label}</span></span>
-                    <span className="atile-value">{t.value(counts)}</span>
-                    <span className="atile-tip">{t.tip}</span>
-                  </button>
-                ))}
-              </div>
-              </div>
-              <PipelineClock now={now} nightly={night} app={hist.data?.objects["BRONZE.PIPE_APP_EVENTS"]} start={hist.data?.start} />
-              </div>
               {d.data.warnings.length > 0 && (
                 <p className="admin-warn"><Icon name="info" size={16} />{d.data.warnings.join(" ")} Those objects are missing from the list.</p>
               )}
               <div className="admin-tools">
-                <Segmented label="Type" icon="layers" value={kind} options={KINDS} onChange={setKind} />
-                <label className="admin-search">
-                  <Icon name="search" size={16} />
-                  <input type="search" placeholder="Find a table, view or pipe" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Find an object by name" />
-                </label>
+                <Segmented label="View" value={tab} options={TABS} onChange={setTab} />
+                {tab === "health" && (
+                  <>
+                    <Segmented label="Type" icon="layers" value={kind} options={KINDS} onChange={setKind} />
+                    <label className="admin-search">
+                      <Icon name="search" size={16} />
+                      <input type="search" placeholder="Find a table, view or pipe" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Find an object by name" />
+                    </label>
+                  </>
+                )}
               </div>
             </>
           )}
         </State>
       </Card>
 
-      {d.data && (
-        <Card title="Data flow" icon="route" subtitle="How data moves from our sources through Azure and Snowflake to this dashboard, live"
+      {d.data && tab === "flow" && (
+        <Card title="Data flow" icon="route" busy={d.loading} subtitle="How data moves from our sources through Azure and Snowflake to this dashboard, live. Click a box to see its objects."
           right={<span className="badge ok"><i /><Icon name="refresh" size={15} />Live</span>}>
-          <FlowDiagram objects={objects} nightly={night} onLayer={(l) => document.getElementById(`layer-${l}`)?.scrollIntoView({ behavior: "smooth", block: "start" })} />
+          <div className="flow-wrap">
+            <FlowDiagram objects={objects} nightly={night} onLayer={goToLayer} />
+            <PipelineClock now={now} nightly={night} app={hist.data?.objects["BRONZE.PIPE_APP_EVENTS"]} start={hist.data?.start} />
+          </div>
         </Card>
       )}
 
-      {d.data && layers.length === 0 && <Card title="Nothing matches" icon="search"><p className="muted">No object matches these filters.</p></Card>}
+      {d.data && tab === "health" && layers.length === 0 && <Card title="Nothing matches" icon="search"><p className="muted">No object matches these filters.</p></Card>}
 
-      {layers.map(({ l, items }) => {
+      {tab === "health" && layers.map(({ l, items }) => {
         const late = items.filter((o) => o.status === "late").length;
         const ok = items.filter((o) => o.status === "ok").length;
         const [tone, text] = late ? ["stale", `${late} late`] : ok === items.length ? ["ok", "All on time"] : ["idle", `${ok} on time · ${items.length - ok} not scheduled`];
+        const open = isOpen(l, late);
         return (
-          <Card key={l} id={`layer-${l}`} title={LAYER[l].title} icon={LAYER[l].icon} subtitle={LAYER[l].blurb}
-            right={<span className={`badge ${tone}`}><i /><Icon name={late ? "alert" : tone === "ok" ? "check" : "pause"} size={15} />{text} · {items.length}</span>}>
-            <div className="admin-scroll">
-              <table className="admin-table">
-                <thead>
-                  <tr>
-                    <th><Icon name="check" size={14} /> Status</th>
-                    <th><Icon name="database" size={14} /> Object</th>
-                    <th><Icon name="clock" size={14} /> Last refresh</th>
-                    <th><Icon name="hourglass" size={14} /> Next refresh</th>
-                    <th><Icon name="repeat" size={14} /> Schedule</th>
-                    <th><Icon name="bars" size={14} /> Last 24 h</th>
-                    <th><Icon name="snowflake" size={14} /> Snowflake</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {items.map((o) => <Row key={`${o.schema}.${o.name}`} o={o} now={now} h={hk(o)} histLoading={hist.loading && !hist.data} />)}
-                </tbody>
-              </table>
-            </div>
-          </Card>
+          <section key={l} id={`layer-${l}`} className={`card layer ${open ? "open" : ""} ${d.loading || (hist.loading && !!hist.data) ? "is-busy" : ""}`}>
+            {(d.loading || (hist.loading && !!hist.data)) && <span className="busy-bar" aria-hidden />}
+            <button type="button" className="layer-head" aria-expanded={open} onClick={() => setOpened((o) => ({ ...o, [l]: !open }))}>
+              <span className="card-icon" aria-hidden><Icon name={LAYER[l].icon} size={20} /></span>
+              <span className="card-titles"><h2>{LAYER[l].title} <span className="muted layer-count">· {items.length}</span></h2><p className="sub">{LAYER[l].blurb}</p></span>
+              <span className={`badge ${tone}`}><i /><Icon name={late ? "alert" : tone === "ok" ? "check" : "pause"} size={15} />{text}</span>
+              <span className="layer-chev" aria-hidden><Icon name="chevron" size={18} /></span>
+            </button>
+            {open && (
+              <div className="card-body admin-scroll">
+                <table className="admin-table">
+                  <thead>
+                    <tr>
+                      <th><Icon name="check" size={14} /> Status</th>
+                      <th><Icon name="database" size={14} /> Object</th>
+                      <th><Icon name="clock" size={14} /> Last refresh</th>
+                      <th><Icon name="bars" size={14} /> Last 24 h</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {items.map((o) => <Row key={`${o.schema}.${o.name}`} o={o} now={now} h={hk(o)} histLoading={hist.loading && !hist.data} />)}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </section>
         );
       })}
     </>
@@ -199,8 +221,10 @@ function Row({ o, now, h, histLoading }: { o: AdminObject; now: Date; h?: Object
         <div className="aobj">
         <span className="aobj-icon" aria-hidden><Icon name={KIND[o.kind].icon} size={16} /></span>
         <span className="aobj-text">
-          {o.url ? <a className="aobj-link" href={o.url} target="_blank" rel="noopener noreferrer" title="Open in Snowflake"><strong>{o.name}</strong></a> : <strong>{o.name}</strong>}
-          <span className="muted">{KIND[o.kind].label}{o.rows != null ? ` · ${num(o.rows)} rows` : ""}{o.sources?.length ? ` · reads ${o.sources.join(", ")}` : ""}</span>
+          {o.url
+            ? <a className="aobj-link" href={o.url} target="_blank" rel="noopener noreferrer" title="Open in Snowflake"><strong>{o.name}</strong><Icon name="external" size={12} /></a>
+            : <strong>{o.name}</strong>}
+          <span className="muted"><Icon name={scheduleIcon(o)} size={12} />{KIND[o.kind].label} · {o.expected}{o.rows != null ? ` · ${num(o.rows)} rows` : ""}</span>
         </span>
         <span className="tip">
           <button type="button" className="tip-btn" aria-label={`What ${o.name} is for`}><Icon name="info" size={15} /></button>
@@ -208,6 +232,8 @@ function Row({ o, now, h, histLoading }: { o: AdminObject; now: Date; h?: Object
             <strong><Icon name={KIND[o.kind].icon} size={15} />{o.name}</strong>
             {o.purpose && <span className="atip-purpose"><Icon name="target" size={14} />{o.purpose}</span>}
             <span className="atip-line"><Icon name={scheduleIcon(o)} size={13} />{o.about}</span>
+            <span className="atip-line"><Icon name="repeat" size={13} />{o.expected}{o.max_age_minutes != null ? ` · late after ${limit(o.max_age_minutes)}` : ""}</span>
+            {o.sources?.length ? <span className="atip-line"><Icon name="layers" size={13} />Reads {o.sources.join(", ")}</span> : null}
             <em><Icon name={STATUS[o.status].icon} size={13} />{o.note}</em>
           </span>
         </span>
@@ -222,23 +248,12 @@ function Row({ o, now, h, histLoading }: { o: AdminObject; now: Date; h?: Object
             <span style={{ width: `${Math.max(3, f.pct)}%` }} />
           </span>
         )}
-      </td>
-      <td title={next.title}><span className={`acell next-${next.tone}`}><Icon name={next.tone === "late" ? "alert" : next.tone === "idle" ? "pause" : "hourglass"} size={14} />{next.text}</span></td>
-      <td>
-        <span className="acell"><Icon name={scheduleIcon(o)} size={14} />{o.expected}</span>
-        {o.max_age_minutes != null && <span className="acell sub-cell"><Icon name="hourglass" size={12} />late after {limit(o.max_age_minutes)}</span>}
+        <span className={`acell sub-cell next-${next.tone}`} title={next.title}><Icon name={next.tone === "late" ? "alert" : next.tone === "idle" ? "pause" : "hourglass"} size={12} />Next: {next.text}</span>
       </td>
       <td className="hist-cell">
         {h ? <LoadStrip h={h} verb={o.kind === "dynamic_table" ? "refreshes" : "loads"} />
           : histLoading ? <span className="ls-loading" aria-label="Loading history" />
           : <span className="muted ls-none">{o.kind === "view" ? "live, no loads" : o.kind === "pipe" || o.layer === "BRONZE" || o.kind === "dynamic_table" ? "nothing in 24 h" : "rebuilt by dbt"}</span>}
-      </td>
-      <td>
-        {o.url ? (
-          <a className="sf-link" href={o.url} target="_blank" rel="noopener noreferrer" aria-label={`Open ${o.name} in Snowflake`}>
-            <Icon name="snowflake" size={14} />Open<Icon name="external" size={13} />
-          </a>
-        ) : <span className="muted">—</span>}
       </td>
     </tr>
   );

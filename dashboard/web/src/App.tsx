@@ -87,9 +87,6 @@ export default function App() {
           <div className="filters">
             <Segmented label="Period" icon="calendar" value={preset} options={PRESETS} onChange={setPreset} />
             <Segmented label="City" icon="pin" value={city} options={CITIES} onChange={setCity} />
-            {summary.loading && summary.data && (
-              <span className="updating" role="status"><span className="spin" aria-hidden />Updating {CITY_NAME[city]}…</span>
-            )}
             <span className="period">
               {fresh.data && (
                 <Badge status={overall} icon="database" title={fresh.data.sources.map(describe).join("\n")}>
@@ -99,22 +96,22 @@ export default function App() {
             </span>
           </div>
 
-          <section id="overview" className={`kpis ${summary.loading && summary.data ? "is-updating" : ""}`}>
-            <Kpi icon={<Icon name="money" size={18} />} label="Collected revenue" value={eurCompact(cur?.collected_eur)} delta={change(cur?.collected_eur, prior?.collected_eur)} caption={vsLabel} />
-            <Kpi icon={<Icon name="route" size={18} />} label="Trips" value={num(cur?.trips)} delta={change(cur?.trips, prior?.trips)} caption={vsLabel} />
-            <Kpi icon={<Icon name="riders" size={18} />} label="Active riders / day" value={num(cur?.avg_daily_active_riders)} delta={change(cur?.avg_daily_active_riders, prior?.avg_daily_active_riders)} caption={vsLabel} />
-            <Kpi icon={<Icon name="tag" size={18} />} label="Average fare" value={eur(cur?.avg_fare_eur)} delta={change(cur?.avg_fare_eur, prior?.avg_fare_eur)} caption={vsLabel} />
-            <Kpi icon={<Icon name="check" size={18} />} label="Collection rate" value={pct(cur?.collection_rate)} delta={change(cur?.collection_rate, prior?.collection_rate)} caption="Collected ÷ gross fares" />
-            <Kpi icon={<Icon name="scooter" size={18} />} label="Trips per vehicle / day" value={dec1(cur?.trips_per_deployable_vehicle)} delta={change(cur?.trips_per_deployable_vehicle, prior?.trips_per_deployable_vehicle)} caption="Per deployable vehicle" />
+          <section id="overview" className="kpis">
+            <Kpi icon={<Icon name="money" size={18} />} label="Collected revenue" loading={summary.loading} value={eurCompact(cur?.collected_eur)} delta={change(cur?.collected_eur, prior?.collected_eur)} caption={vsLabel} />
+            <Kpi icon={<Icon name="route" size={18} />} label="Trips" loading={summary.loading} value={num(cur?.trips)} delta={change(cur?.trips, prior?.trips)} caption={vsLabel} />
+            <Kpi icon={<Icon name="riders" size={18} />} label="Active riders / day" loading={summary.loading} value={num(cur?.avg_daily_active_riders)} delta={change(cur?.avg_daily_active_riders, prior?.avg_daily_active_riders)} caption={vsLabel} />
+            <Kpi icon={<Icon name="tag" size={18} />} label="Average fare" loading={summary.loading} value={eur(cur?.avg_fare_eur)} delta={change(cur?.avg_fare_eur, prior?.avg_fare_eur)} caption={vsLabel} />
+            <Kpi icon={<Icon name="check" size={18} />} label="Collection rate" loading={summary.loading} value={pct(cur?.collection_rate)} delta={change(cur?.collection_rate, prior?.collection_rate)} caption="Collected ÷ gross fares" />
+            <Kpi icon={<Icon name="scooter" size={18} />} label="Trips per vehicle / day" loading={summary.loading} value={dec1(cur?.trips_per_deployable_vehicle)} delta={change(cur?.trips_per_deployable_vehicle, prior?.trips_per_deployable_vehicle)} caption="Per deployable vehicle" />
           </section>
 
           <div className="grid g-2-1">
-            <Card title="Daily revenue trend" icon="revenue" subtitle={`${CITY_NAME[city]} · ${periodLabel}`}>
+            <Card title="Daily revenue trend" busy={daily.loading && !!daily.data} icon="revenue" subtitle={`${CITY_NAME[city]} · ${periodLabel}`}>
               <State loading={daily.loading} error={daily.error} empty={!daily.data?.rows.length}>
                 <DailyTrend rows={daily.data?.rows ?? []} />
               </State>
             </Card>
-            <Card title="Revenue by city" icon="pie" subtitle={`Share of collected revenue · ${periodLabel}`}>
+            <Card title="Revenue by city" busy={byCity.loading && !!byCity.data} icon="pie" subtitle={`Share of collected revenue · ${periodLabel}`}>
               <State loading={byCity.loading} error={byCity.error} empty={!byCity.data?.rows.length}>
                 <CityShare rows={byCity.data?.rows ?? []} />
               </State>
@@ -125,12 +122,26 @@ export default function App() {
             id="live"
             title="Right now" icon="live"
             subtitle="Live fleet status and weather, refreshed every 10 minutes"
-            className="live"
+            className={`live ${live.loading && live.data ? "live-loading" : ""}`}
+            busy={live.loading && !!live.data}
             right={fresh.data && (stream.length
               ? <Badge status={worst(stream.map((s) => s.status))} icon="clock">Updated {ago(liveAge)}</Badge>
               : <Badge status="missing">No live data</Badge>)}
           >
-            <State loading={live.loading} error={live.error} empty={!live.data} height={120}>
+            {live.loading && !live.data ? (
+              <div className="live-grid live-loading" aria-busy>
+                {(["TLV", "BER", "LIS"] as const).filter((c) => city === "ALL" || c === city).map((c) => (
+                  <div className="live-city" key={c} style={{ borderTopColor: CITY_COLOR[c] }}>
+                    <div className="live-head"><strong>{CITY_NAME[c]}</strong><span className="ph ph-line" style={{ width: 90, marginTop: 0 }} /></div>
+                    <div className="live-stats">
+                      {(["ride", "parking", "batteryLow", "battery"] as const).map((i) => (
+                        <div className="stat" key={i}><span className="stat-icon tone-blue" aria-hidden><Icon name={i} size={17} /></span><div><span className="ph ph-tile" style={{ width: 44 }} /></div></div>
+                      ))}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ) : <State loading={live.loading} error={live.error} empty={!live.data} height={120}>
               <div className="live-grid">
                 {(["TLV", "BER", "LIS"] as const).filter((c) => city === "ALL" || c === city).map((c) => {
                   const f = live.data?.fleet.find((r) => r.city_code === c);
@@ -155,7 +166,7 @@ export default function App() {
                   );
                 })}
               </div>
-            </State>
+            </State>}
           </Card>
 
           <Demand city={city} />
@@ -169,12 +180,12 @@ export default function App() {
           </Card>
 
           <div id="revenue" className="grid g-1-1">
-            <Card title="Monthly revenue" icon="bars" subtitle="Last 13 months · lighter bars are partial months">
+            <Card title="Monthly revenue" busy={monthly.loading && !!monthly.data} icon="bars" subtitle="Last 13 months · lighter bars are partial months">
               <State loading={monthly.loading} error={monthly.error} empty={!monthly.data?.rows.length}>
                 <MonthlyRevenue rows={monthly.data?.rows ?? []} />
               </State>
             </Card>
-            <Card title="Top start zones" icon="trophy" subtitle={`By trips · ${periodLabel}`}>
+            <Card title="Top start zones" busy={zones.loading && !!zones.data} icon="trophy" subtitle={`By trips · ${periodLabel}`}>
               <State loading={zones.loading} error={zones.error} empty={!zones.data?.rows.length}>
                 <ZonesTable rows={zones.data?.rows ?? []} />
               </State>
@@ -182,19 +193,19 @@ export default function App() {
           </div>
 
           <div id="fleet" className="grid g-1-1">
-            <Card title="Fleet efficiency" icon="scooter" subtitle="Trips per deployable vehicle and share of the day on a trip">
+            <Card title="Fleet efficiency" busy={fleet.loading && !!fleet.data} icon="scooter" subtitle="Trips per deployable vehicle and share of the day on a trip">
               <State loading={fleet.loading} error={fleet.error} empty={!fleet.data?.rows.length}>
                 <FleetEfficiency rows={fleet.data?.rows ?? []} />
               </State>
             </Card>
-            <Card title="Maintenance cost by issue" icon="wrench" subtitle="Months in the selected period">
+            <Card title="Maintenance cost by issue" busy={maint.loading && !!maint.data} icon="wrench" subtitle="Months in the selected period">
               <State loading={maint.loading} error={maint.error} empty={!maint.data?.rows.length}>
                 <MaintenanceByIssue rows={maint.data?.rows ?? []} />
               </State>
             </Card>
           </div>
 
-          <Card id="riders" title="Rider retention" icon="repeat" subtitle="Share of each monthly cohort riding again, months 0–6">
+          <Card id="riders" title="Rider retention" busy={retention.loading && !!retention.data} icon="repeat" subtitle="Share of each monthly cohort riding again, months 0–6">
             <State loading={retention.loading} error={retention.error} empty={!retention.data?.rows.length} height={200} emptyText="Not enough history yet: retention needs at least one full cohort month after the first month of data.">
               <RetentionCurves rows={retention.data?.rows ?? []} />
             </State>

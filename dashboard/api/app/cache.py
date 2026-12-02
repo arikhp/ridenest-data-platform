@@ -13,21 +13,26 @@ class TTLCache:
     def __init__(self, clock: Callable[[], float] = time.monotonic, max_items: int = 512):
         self._clock = clock
         self._max = max_items
-        self._data: dict[Hashable, tuple[float, Any]] = {}
+        self._data: dict[Hashable, tuple[float, float, Any]] = {}  # key -> (expires, stored_at, value)
         self._lock = threading.Lock()
 
-    def get_or_set(self, key: Hashable, ttl_s: float, compute: Callable[[], Any]) -> Any:
+    def get_or_set(
+        self, key: Hashable, ttl_s: float, compute: Callable[[], Any], max_age_s: float | None = None
+    ) -> Any:
+        """`max_age_s`: also recompute a live entry older than this (a viewer pressed Refresh)."""
         now = self._clock()
         with self._lock:
             hit = self._data.get(key)
-            if hit and hit[0] > now:
-                return hit[1]
+            if hit and hit[0] > now and (max_age_s is None or now - hit[1] <= max_age_s):
+                return hit[2]
         value = compute()  # outside the lock: a slow query must not block other keys
         with self._lock:
             if len(self._data) >= self._max:
-                for k in [k for k, (exp, _) in self._data.items() if exp <= now] or list(self._data)[: self._max // 4]:
+                for k in [k for k, (exp, _, _) in self._data.items() if exp <= now] or list(self._data)[
+                    : self._max // 4
+                ]:
                     self._data.pop(k, None)
-            self._data[key] = (now + ttl_s, value)
+            self._data[key] = (now + ttl_s, now, value)
         return value
 
     def forget(self, key: Hashable) -> None:

@@ -2,9 +2,11 @@ import type { ReactNode } from "react";
 import type { Status } from "./api";
 import { Icon, type IconName } from "./icons";
 
-export function Card({ title, subtitle, children, className = "", right, id, icon }: { title: string; subtitle?: string; children: ReactNode; className?: string; right?: ReactNode; id?: string; icon?: IconName }) {
+/** `busy`: a request for this card is in flight; a thin bar runs along its top edge. */
+export function Card({ title, subtitle, children, className = "", right, id, icon, busy = false }: { title: string; subtitle?: string; children: ReactNode; className?: string; right?: ReactNode; id?: string; icon?: IconName; busy?: boolean }) {
   return (
-    <section className={`card ${className}`} id={id}>
+    <section className={`card ${className} ${busy ? "is-busy" : ""}`} id={id} aria-busy={busy}>
+      {busy && <span className="busy-bar" aria-hidden />}
       <header className="card-head">
         {icon && <span className="card-icon" aria-hidden><Icon name={icon} size={20} /></span>}
         <div className="card-titles">
@@ -18,17 +20,19 @@ export function Card({ title, subtitle, children, className = "", right, id, ico
   );
 }
 
-export function Kpi({ label, value, delta, caption, icon, invert = false }: { label: string; value: string; delta: number | null; caption?: string; icon?: ReactNode; invert?: boolean }) {
+/** `loading`: first load shows placeholder bars; a reload keeps the old number under a shimmer and spins the icon. */
+export function Kpi({ label, value, delta, caption, icon, invert = false, loading = false }: { label: string; value: string; delta: number | null; caption?: string; icon?: ReactNode; invert?: boolean; loading?: boolean }) {
   const good = delta == null ? null : invert ? delta < 0 : delta > 0;
   const cls = delta == null || Math.abs(delta) < 0.0005 ? "flat" : good ? "up" : "down";
+  const first = loading && value === "—";
   return (
-    <div className="kpi">
-      <div className="kpi-top"><span className="kpi-label">{label}</span>{icon && <span className={`kpi-icon ${cls}`} aria-hidden>{icon}</span>}</div>
+    <div className={`kpi ${loading ? "kpi-loading" : ""}`} aria-busy={loading}>
+      <div className="kpi-top"><span className="kpi-label">{label}</span>{icon && <span className={`kpi-icon ${cls}`} aria-hidden>{loading ? <span className="spin" /> : icon}</span>}</div>
       <div className="kpi-row">
-        <span className="kpi-value">{value}</span>
-        {delta != null && <span className={`pill ${cls}`}>{delta > 0 ? "↑" : delta < 0 ? "↓" : "■"} {delta > 0 ? "+" : ""}{(delta * 100).toFixed(1)}%</span>}
+        {first ? <span className="ph ph-value" /> : <span className="kpi-value">{value}</span>}
+        {!first && delta != null && <span className={`pill ${cls}`}>{delta > 0 ? "↑" : delta < 0 ? "↓" : "■"} {delta > 0 ? "+" : ""}{(delta * 100).toFixed(1)}%</span>}
       </div>
-      <div className="kpi-caption">{delta == null ? "No prior period to compare" : caption}</div>
+      <div className="kpi-caption">{first ? <span className="ph ph-line" /> : delta == null ? "No prior period to compare" : caption}</div>
     </div>
   );
 }
