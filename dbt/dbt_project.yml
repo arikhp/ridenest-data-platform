@@ -35,7 +35,6 @@ models:
       +materialized: view
       +tags: ["sanity"]
       +grants: { select: ["{{ target.name | upper }}_READER"] }
-      +post-hook: ["{{ sanity_schema_usage() }}"]
 
 seeds:
   ridenest:
