@@ -155,3 +155,9 @@ resource "time_sleep" "queue_role_propagation" {
   create_duration = "90s"
   triggers        = { role = azurerm_role_assignment.snowflake_queue_reader[0].id }
 }
+
+# 2026-12-02: dev's SANITY schema was first created by dbt (dev's TRANSFORMER may create schemas); Terraform adopts it.
+import {
+  to = module.snowflake.snowflake_schema.sanity
+  id = "\"RIDENEST_DEV\".\"SANITY\""
+}

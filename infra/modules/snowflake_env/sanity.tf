@@ -1,6 +1,34 @@
 # ---------------- Sanity app (Streamlit in Snowflake) ----------------
-# dbt owns the SANITY schema, its views and the app (deployed by the dbt workflow, dbt/sanity_app). Terraform gives
-# the app its own X-Small warehouse behind its own monitor, so an app left open can never eat the pipelines' credits.
+# Terraform owns the SANITY schema (like the layers: dbt may create schemas only in dev, for PR builds); dbt owns the
+# views and the app inside it (deployed by the dbt workflow, dbt/sanity_app). Not managed access, so dbt (the views'
+# owner) grants SELECT on them itself (to READER, and the fingerprint to the twin's READER).
+# The app gets its own X-Small warehouse behind its own monitor, so an app left open can never eat the pipelines' credits.
+resource "snowflake_schema" "sanity" {
+  database     = snowflake_database.this.name
+  name         = "SANITY"
+  is_transient = "false" # explicit: dev's adopted schema reads "false", and "default" would force a replacement
+  comment      = "Sanity app: data checks (dbt views) and the Streamlit app that shows them"
+}
+
+resource "snowflake_grant_privileges_to_account_role" "transformer_sanity_schema" {
+  account_role_name = snowflake_account_role.r["TRANSFORMER"].name
+  privileges        = ["USAGE", "CREATE VIEW", "CREATE STAGE", "CREATE STREAMLIT"]
+  on_schema {
+    schema_name = snowflake_schema.sanity.fully_qualified_name
+  }
+}
+
+# READER of this env, and the twin env's READER (it only gets SELECT on the fingerprint view, from dbt).
+resource "snowflake_grant_privileges_to_account_role" "reader_sanity_schema" {
+  for_each          = toset(compact(["${local.E}_READER", var.sanity_twin_env == null ? "" : "${upper(var.sanity_twin_env)}_READER"]))
+  account_role_name = each.key
+  privileges        = ["USAGE"]
+  on_schema {
+    schema_name = snowflake_schema.sanity.fully_qualified_name
+  }
+  depends_on = [snowflake_account_role.r]
+}
+
 resource "snowflake_resource_monitor" "sanity" {
   name                      = "RM_RIDENEST_${local.E}_SANITY"
   credit_quota              = var.sanity_credit_quota
