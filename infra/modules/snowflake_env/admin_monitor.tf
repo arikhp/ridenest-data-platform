@@ -53,3 +53,25 @@ resource "snowflake_grant_privileges_to_account_role" "reader_monitor_future" {
   }
   depends_on = [snowflake_schema.layer]
 }
+
+# Spend gauge: MONITOR on this env's resource monitors lets READER see credits used vs quota (SHOW RESOURCE MONITORS).
+# It cannot change quotas or warehouses, and it sees no other env's monitors.
+# Names are built here (not read from the monitor resources) because var.bi_user is sensitive (it holds a password)
+# and for_each can't iterate over values derived from it; only whether it is set is used, via nonsensitive().
+locals {
+  env_monitors = merge(
+    { PIPELINES = "RM_RIDENEST_${local.E}", DEMAND = "RM_RIDENEST_${local.E}_DEMAND" },
+    nonsensitive(var.bi_user != null) ? { BI = "RM_RIDENEST_${local.E}_BI" } : {},
+  )
+}
+
+resource "snowflake_grant_privileges_to_account_role" "reader_monitor_spend" {
+  for_each          = var.admin_screen_enabled ? local.env_monitors : {}
+  account_role_name = snowflake_account_role.r["READER"].name
+  privileges        = ["MONITOR"]
+  on_account_object {
+    object_type = "RESOURCE MONITOR"
+    object_name = each.value
+  }
+  depends_on = [snowflake_resource_monitor.this, snowflake_resource_monitor.demand, snowflake_resource_monitor.bi]
+}

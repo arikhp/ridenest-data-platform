@@ -18,7 +18,7 @@ from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import admin, history
+from . import admin, history, nightly, spend, volume
 from . import queries as q
 from .cache import TTLCache
 from .db import QueryRunner, Snowflake
@@ -389,6 +389,72 @@ def admin_history(db: Db):
         "objects": history.bin_events(now, events),
         "warnings": warnings,
     }
+
+
+def _bronze_tables(db: QueryRunner) -> list[str]:
+    tables = run(db, q.ADMIN_TABLES, ttl=900.0)
+    return sorted(
+        t["table_name"] for t in tables if t.get("table_schema") == "BRONZE" and t.get("table_type") != "VIEW"
+    )
+
+
+@app.get("/api/admin/volume")
+def admin_volume(db: Db):
+    """Rows loaded per BRONZE table per day (14 days) and whether the latest day is far below normal."""
+    now = datetime.now(UTC)
+    warnings: list[str] = []
+    out = []
+    try:
+        names = _bronze_tables(db)
+    except Exception as exc:  # noqa: BLE001
+        log.warning("admin volume tables failed: %s", exc)
+        names, warnings = [], ["Could not list the BRONZE tables."]
+    for name in names:
+        try:
+            rows = run(db, q.ADMIN_COPY_HISTORY, ttl=1800.0, table=f"BRONZE.{name}")
+        except Exception as exc:  # noqa: BLE001
+            log.warning("admin volume %s failed: %s", name, exc)
+            warnings.append(f"Could not read the load history of {name}.")
+            continue
+        days = volume.daily(rows, now.date())
+        out.append(
+            {"name": name, "continuous": volume.continuous(name), "days": days, **volume.assess(name, days, now)}
+        )
+    return {"tables": out, "warnings": warnings, "low_ratio": volume.LOW}
+
+
+_nightly_steps: dict[int, dict | None] = {}
+
+
+@app.get("/api/admin/nightly")
+def admin_nightly():
+    """The last 14 nightly runs of this env (GitHub Actions `daily`), with each step's duration."""
+    try:
+        return cache.get_or_set(
+            ("nightly", settings.env),
+            1800.0,
+            lambda: nightly.history(settings.github_repo, settings.env, nightly.github_fetch, _nightly_steps),
+            REFRESH_FLOOR_S if _refreshing.get() else None,
+        ) | {"warnings": []}
+    except Exception as exc:  # noqa: BLE001 - GitHub down or rate-limited: say so on the screen
+        log.warning("admin nightly failed: %s", exc)
+        return {
+            "nights": [],
+            "typical_minutes": None,
+            "failed": 0,
+            "warnings": ["Could not reach GitHub for the run history."],
+        }
+
+
+@app.get("/api/admin/spend")
+def admin_spend(db: Db):
+    """This env's Snowflake resource monitors: credits used this cycle, quota and the end-of-cycle projection."""
+    try:
+        rows = run(db, q.ADMIN_RESOURCE_MONITORS, ttl=900.0)
+    except Exception as exc:  # noqa: BLE001
+        log.warning("admin spend failed: %s", exc)
+        return {"monitors": [], "warnings": ["Could not read the credit monitors."]}
+    return {"monitors": spend.monitors(rows, settings.env, datetime.now(UTC)), "warnings": []}
 
 
 # ---- React build (dashboard/web/dist), with SPA fallback ----

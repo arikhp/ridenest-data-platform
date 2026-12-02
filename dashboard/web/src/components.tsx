@@ -61,7 +61,7 @@ export function State({ loading, error, empty, children, height = 260, emptyText
   return <>{children}</>;
 }
 
-export function Segmented<T extends string>({ value, options, onChange, label, icon }: { value: T; options: { value: T; label: string }[]; onChange: (v: T) => void; label: string; icon?: IconName }) {
+export function Segmented<T extends string>({ value, options, onChange, label, icon }: { value: T; options: { value: T; label: ReactNode }[]; onChange: (v: T) => void; label: string; icon?: IconName }) {
   return (
     <div className="segmented" role="radiogroup" aria-label={label}>
       {icon && <span className="seg-icon" aria-hidden><Icon name={icon} size={16} /></span>}
